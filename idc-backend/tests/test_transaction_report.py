@@ -56,7 +56,7 @@ def test_employee_can_generate_an_empty_report_and_refresh_saved_values(client, 
 		"client_quote_currency": "USD", "client_quote_amount": None,
 		"client_po_amount": None, "supplier_po_amount": None,
 		"associated_costs_total": 0, "estimated_margin": None,
-		"quickbooks_invoice_number": None, "quickbooks_invoice_status": None, "invoiced_at": None,
+		"has_invoice_id": False, "quickbooks_invoice_number": None, "quickbooks_invoice_status": None, "invoiced_at": None,
 		"suppliers": [], "quotes": [], "costs": [],
 	}
 	with database.db_session() as session:
@@ -117,7 +117,7 @@ def test_report_is_scoped_to_saved_transaction_fields_and_excludes_private_recor
 		"client_quote_currency": "USD", "client_quote_amount": 115,
 		"client_po_amount": 100.30, "supplier_po_amount": 90,
 		"associated_costs_total": 0.30, "estimated_margin": 10,
-		"quickbooks_invoice_number": "INV-42", "quickbooks_invoice_status": "succeeded",
+		"has_invoice_id": True, "quickbooks_invoice_number": "INV-42", "quickbooks_invoice_status": "succeeded",
 		"invoiced_at": "2026-12-04T21:15:00-05:00",
 		"suppliers": ["Atlantic", "Tidemark"],
 		"quotes": [{"supplier_name": "Tidemark", "amount": 81, "currency": "GBP", "lead_time_days": 5}],
@@ -265,3 +265,12 @@ def test_ambiguous_po_cannot_be_overwritten_or_relabelled_by_older_editors(clien
 	report = client.get(REPORT).get_json()
 	assert report["supplier_po_amount"] == 9 and report["client_po_amount"] == 12.34
 	assert report["estimated_margin"] is None
+
+
+def test_legacy_invoice_id_only_is_reported_without_exposing_identifier(client, transaction):
+	assert login(client).status_code == 200
+	with database.db_session() as session:
+		session.get(Transaction, 1).quickbooks_invoice_id = "private-legacy-id"
+	response = client.get(REPORT)
+	assert response.get_json()["has_invoice_id"] is True
+	assert b"private-legacy-id" not in response.data and b"quickbooks_invoice_id" not in response.data

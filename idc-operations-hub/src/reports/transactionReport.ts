@@ -17,7 +17,7 @@ function invoiceLabel(report: TransactionReport) {
   if (status === "unknown") return "Needs reconciliation";
   if (status === "pending") return "Pending";
   if (status === "failed") return "Failed";
-  if (number || report.invoiced_at || status === "succeeded") {
+  if (report.has_invoice_id || number || report.invoiced_at || status === "succeeded") {
     return [number ? `#${number}` : "Created", report.invoiced_at && formatEasternDateTime(report.invoiced_at)]
       .filter(Boolean).join(" · ");
   }

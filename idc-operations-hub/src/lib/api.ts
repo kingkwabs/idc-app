@@ -445,6 +445,7 @@ export interface TransactionReport extends ShipmentDetails, Pick<TransactionOut,
 > {
   generated_at: string;
   client_name: string;
+  has_invoice_id: boolean;
   document_count: number;
   associated_costs_total: number;
   estimated_margin: number | null;

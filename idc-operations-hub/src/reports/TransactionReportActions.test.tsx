@@ -24,6 +24,7 @@ const report: TransactionReport = {
   tracking_number: "TN-82",
   shipped_date: "2026-12-13",
   eta_date: "2026-12-18",
+  has_invoice_id: true,
   document_count: 1,
   suppliers: ["Tidemark"],
   client_quote_currency: "USD",
@@ -176,4 +177,12 @@ it("aborts a pending report request when the transaction page is unmounted", asy
   unmount();
   expect(signal?.aborted).toBe(true);
   expect(download).not.toHaveBeenCalled();
+});
+
+it("distinguishes a legacy invoice ID from no invoice without exposing the ID", () => {
+  const invoice = (has_invoice_id: boolean) => describeReport({
+    ...report, has_invoice_id, quickbooks_invoice_status: null, quickbooks_invoice_number: null, invoiced_at: null,
+  }).sections.flatMap(section => section.fields).find(([label]) => label === "QuickBooks invoice")?.[1];
+  expect(invoice(true)).toBe("Created");
+  expect(invoice(false)).toBe("No invoice recorded");
 });

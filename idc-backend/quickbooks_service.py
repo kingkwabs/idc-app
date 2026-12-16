@@ -18,8 +18,9 @@ from quickbooks.objects.item import Item
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from activity_service import record_transaction_event
 from models import (
-	Client,
+	Client, Employee,
 	QuickBooksCustomerMapping,
 	QuickBooksInvoiceAttempt,
 	QuickBooksToken,
@@ -545,6 +546,14 @@ class QuickBooksService:
 		transaction.quickbooks_realm_fingerprint = realm_fingerprint
 		transaction.quickbooks_last_synced_at = now
 		transaction.invoiced_at = now
+		# Locally acknowledge remote success and the attributed event together.
+		# If commit fails the pre-request pending attempt still requires reconciliation.
+		if created_by_employee_id is not None:
+			employee = self.session.get(Employee, created_by_employee_id)
+			record_transaction_event(
+				self.session, transaction.id, "invoice-created", f"QB Invoice #{saved_invoice.DocNumber} created",
+				actor={"id": created_by_employee_id, "name": employee.name if employee else None},
+			)
 		self.session.commit()
 
 		return self._attempt_result(attempt, created=True)

@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 import database
 import quickbooks_service as service_module
 from models import (
-	Client,
+	ActivityLog, Client,
 	QuickBooksCustomerMapping,
 	QuickBooksInvoiceAttempt,
 	QuickBooksToken,
@@ -416,6 +416,9 @@ def test_durable_invoice_attempt_uses_returned_invoice_and_syncs_transaction(
 			currency="USD",
 		)
 		assert replayed["created"] is False
+		entry = session.query(ActivityLog).one()
+		assert entry.action == "invoice-created" and entry.source == "server"
+		assert entry.actor_employee_id == 1 and entry.actor_name == "Primary Admin"
 		assert request_ids == [attempt.request_id]
 		assert transaction.quickbooks_invoice_id == "invoice-returned"
 
@@ -523,3 +526,22 @@ def test_database_enforces_single_quickbooks_company_connection(app):
 					refresh_expires_at=now + timedelta(days=30),
 				),
 			])
+
+
+def test_failed_activity_persistence_leaves_durable_attempt_for_reconciliation(app, mocked_sdk, monkeypatch):
+	with database.db_session() as session:
+		_, trx = _add_transaction(session)
+		service = QuickBooksService(session)
+		monkeypatch.setattr(service, "find_or_create_customer", MagicMock(return_value="customer"))
+		monkeypatch.setattr(service, "_get_service_item", MagicMock(return_value={"value": "item"}))
+		save = MagicMock(return_value=SimpleNamespace(Id="remote", DocNumber="INV-X", TotalAmt="1250.00"))
+		monkeypatch.setattr(service_module.Invoice, "save", save)
+		monkeypatch.setattr(service_module, "record_transaction_event", MagicMock(side_effect=RuntimeError("audit unavailable")))
+		with pytest.raises(RuntimeError, match="audit unavailable"):
+			service.create_invoice(trx, [{"description": "Parts", "amount": 1250.0, "quantity": 1}],
+				qb_client=SimpleNamespace(company_id="sample"), created_by_employee_id=1)
+		session.rollback()
+		assert session.query(QuickBooksInvoiceAttempt).one().status == "pending"
+		assert session.query(Transaction).one().quickbooks_invoice_id is None
+		assert session.query(ActivityLog).count() == 0
+		save.assert_called_once()

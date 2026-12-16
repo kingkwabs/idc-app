@@ -24,8 +24,9 @@ SERVER_EVENT_ACTIONS = frozenset({
 })
 
 
-def _record(session, transaction_id: int, action: str, details: str | None, source: str):
-	actor = getattr(g, "current_user", None)
+def _record(session, transaction_id: int, action: str, details: str | None, source: str, actor=None):
+	if actor is None:
+		actor = getattr(g, "current_user", None)
 	if not actor or not actor.get("id"):
 		raise ValueError("Transaction activity requires an authenticated actor")
 	event = ActivityLog(
@@ -40,11 +41,11 @@ def _record(session, transaction_id: int, action: str, details: str | None, sour
 	return event
 
 
-def record_transaction_event(session, transaction_id: int, action: str, details: str | None = None):
+def record_transaction_event(session, transaction_id: int, action: str, details: str | None = None, *, actor=None):
 	"""Record a server-selected event in the same transaction as its mutation."""
 	if action not in SERVER_EVENT_ACTIONS:
 		raise ValueError("Unknown server transaction event")
-	return _record(session, transaction_id, action, details, "server")
+	return _record(session, transaction_id, action, details, "server", actor)
 
 
 def record_user_note(session, transaction_id: int, details: str):

@@ -3,6 +3,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
 import requests
 from sqlalchemy import event
 
@@ -524,7 +525,8 @@ def test_oauth_state_creation_prunes_old_used_and_expired_records(app):
 		assert session.query(QuickBooksOAuthState).count() == 1
 
 
-def test_create_route_reports_unknown_outcome_distinctly(app, monkeypatch):
+@pytest.mark.parametrize("outcome", ["pending", "unknown"])
+def test_create_route_reports_unknown_outcome_distinctly(app, monkeypatch, outcome):
 	_register_quickbooks(app)
 	_block_http(monkeypatch)
 	with database.db_session() as session:
@@ -556,7 +558,7 @@ def test_create_route_reports_unknown_outcome_distinctly(app, monkeypatch):
 				request_id="request-id",
 				payload_hash="c" * 64,
 				payload_json="{}",
-				status="unknown",
+				status=outcome,
 				attempt_count=1,
 			))
 			self.session.commit()

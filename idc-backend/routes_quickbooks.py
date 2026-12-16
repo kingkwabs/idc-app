@@ -13,7 +13,6 @@ from decimal import Decimal
 from sqlalchemy import or_, select
 
 from auth_util import create_access_token, require_admin, verify_token
-from activity_service import record_transaction_event
 from client_currency import quote_currency
 from database import db_session
 from models import (
@@ -524,23 +523,6 @@ def create_invoice(current_user, transaction_id):
 				currency=invoice_plan["currency"],
 			)
 
-			if result["created"]:
-				try:
-					record_transaction_event(
-						session,
-						transaction_id,
-						"invoice-created",
-						f"QB Invoice #{result['invoice_number']} created",
-					)
-					session.commit()
-				except Exception as exc:
-					session.rollback()
-					logger.error(
-						"QuickBooks invoice activity logging failed error_type=%s",
-						type(exc).__name__,
-						extra={"transaction_id": transaction_id},
-					)
-
 			invoice_plan["can_create"] = False
 			invoice_plan["already_invoiced"] = True
 			invoice_plan["invoice_id"] = result["invoice_id"]
@@ -584,7 +566,7 @@ def create_invoice(current_user, transaction_id):
 				attempt_status or "not_recorded",
 				extra={"transaction_id": transaction_id},
 			)
-			if attempt_status == "unknown":
+			if attempt_status in {"pending", "unknown"}:
 				return jsonify({"error": "invoice_outcome_unknown"}), 502
 			if attempt_status == "failed":
 				return jsonify({"error": "invoice_creation_failed"}), 502

@@ -153,7 +153,7 @@ The transaction row is locked during creation. Before the invoice request, the b
 
 Creation also compares the submitted preview hash with a fresh server-side plan. If transaction amounts, selected costs, quote context, or customer memo changed after review, creation returns `invoice_preview_stale` and sends nothing to Intuit.
 
-On success, the attempt result and transaction invoice ID, number, status, realm fingerprint, invoice time, and last-synced time are committed together.
+For authenticated requests, success commits the attempt result, transaction invoice fields and attributed activity together. A failed local commit after external submission can leave a pending attempt. Reconcile it before retrying.
 
 ## 8. Disconnect
 

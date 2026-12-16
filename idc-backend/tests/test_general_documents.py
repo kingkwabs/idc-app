@@ -48,6 +48,7 @@ def _upload(client, payload):
 def test_empty_register_advertises_formats_and_configured_size(signed_in, monkeypatch):
 	monkeypatch.setattr("routes_transaction_extras.MAX_DOCUMENT_BYTES", 4096)
 	register = signed_in.get(DOCUMENTS).get_json()
+	assert signed_in.get("/api/transactions/document-policy").get_json() == register["upload_policy"]
 	assert register["items"] == []
 	assert register["upload_policy"]["max_bytes"] == 4096
 	formats = {item["mime_type"]: item for item in register["upload_policy"]["formats"]}

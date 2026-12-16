@@ -77,6 +77,12 @@ def _decode_document(content_b64: str, mime_type: str):
 	return content
 
 
+@bp.get('/document-policy')
+def get_document_upload_policy():
+	"""Expose the same upload rules before a new transaction has an ID."""
+	return jsonify(upload_policy(MAX_DOCUMENT_BYTES))
+
+
 @bp.get('/suppliers')
 def get_bulk_transaction_suppliers():
 	ids_param = request.args.get('ids', '')

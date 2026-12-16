@@ -73,3 +73,46 @@ def test_active_metrics_use_terminal_workflow_states(client):
 	).status_code == 201
 	assert client.get("/api/suppliers/summary").get_json()["engaged_suppliers"] == 1
 	assert active_rfq > 0
+
+
+def test_hub_filters_and_queues_use_the_complete_matching_register(client):
+	from datetime import date
+
+	import database
+	from models import Client, ShipmentInfo, Transaction
+
+	assert login(client).status_code == 200
+	with database.db_session() as session:
+		session.add_all([Client(id=1, name="North"), Client(id=2, name="North Sea")])
+		session.add_all([
+			Transaction(id=1, client_id=1, item_description="Seal kit", client_quote_amount=100, client_po_amount=80,
+				status="shipment-clearance-delivery", client_quote_currency="usd"),
+			Transaction(id=2, client_id=1, rfq_number="R-42", client_quote_amount=300,
+				status="director-approval", client_quote_currency="EUR"),
+			Transaction(id=3, client_id=1, client_po_number="PO-42", status="on-hold"),
+			Transaction(id=4, client_id=1, status="cancelled"),
+			Transaction(id=5, client_id=2, status="director-approval"),
+			Transaction(id=6, client_id=1, status=None),
+		])
+		session.add_all([ShipmentInfo(transaction_id=1, eta_date=date(2026, 12, day)) for day in (17, 21)])
+
+	base = "/api/transactions"
+	filtered = client.get(base + "?client_id=1&scope=active&size=1&page=2").get_json()
+	assert len(filtered["items"]) == 1
+	assert filtered["total"] == 4
+	assert filtered["counts"] == {"all": 5, "active": 4, "hold": 1, "transit": 1, "closed": 1}
+	assert client.get(base + "?q=42").get_json()["total"] == 2
+	assert client.get(base + "?q=SEAL&scope=transit").get_json()["total"] == 1
+	assert client.get(base + "?q=%25").get_json()["total"] == 0
+	assert client.get(base + "?scope=unknown").status_code == 400
+	assert client.get(base + "/summary?client_id=-1").status_code == 400
+	summary = client.get(base + "/summary?client_id=1").get_json()
+	assert summary["transit_count"] == summary["approval_count"] == 1
+	assert summary["active_count"] == 4
+	assert summary["total_count"] == 5
+	assert summary["value_by_currency"] == [
+		{"currency": "EUR", "amount": 300, "ordered": 0},
+		{"currency": "USD", "amount": 80, "ordered": 80},
+	]
+	assert summary["shipments"] == [{"id": 1, "date": "2026-12-21", "client": "North", "description": "Seal kit"}]
+	assert [item["id"] for item in summary["approvals"]] == [2]

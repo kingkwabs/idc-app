@@ -1,7 +1,7 @@
 from datetime import date
 
 from flask import Blueprint, g, request, jsonify
-from sqlalchemy import select, delete, func, case, extract
+from sqlalchemy import select, delete, func, extract, or_
 from database import db_session
 from models import (
 	ActivityLog,
@@ -22,6 +22,30 @@ from workflow import TERMINAL_TRANSACTION_STATUSES
 
 bp = Blueprint('transactions', __name__, url_prefix='/api/transactions')
 MAX_PAGE_SIZE = 100
+QUEUE_SIZE = 6
+STATUS = func.coalesce(func.lower(Transaction.status), "rfq-from-client")
+CLOSED = STATUS.in_(TERMINAL_TRANSACTION_STATUSES)
+SCOPES = {
+	"all": Transaction.id.is_not(None),
+	"active": ~CLOSED,
+	"transit": STATUS == "shipment-clearance-delivery",
+	"hold": STATUS == "on-hold",
+	"closed": CLOSED,
+}
+APPROVAL = STATUS == "director-approval"
+
+
+def _client_filter():
+	if "client_id" not in request.args:
+		return []
+	client_id = request.args.get("client_id", type=int)
+	if not client_id or not 0 < client_id <= 2**31 - 1:
+		return None
+	return [Transaction.client_id == client_id]
+
+
+def _counts():
+	return [func.count().filter(condition).label(key) for key, condition in SCOPES.items()]
 
 
 def _transaction_payload(transaction: Transaction) -> dict:
@@ -59,6 +83,11 @@ def list_transactions():
 	if page < 1 or size < 1 or size > MAX_PAGE_SIZE:
 		return jsonify({"error": f"page must be positive and size must be between 1 and {MAX_PAGE_SIZE}"}), 400
 
+	scope = request.args.get("scope", "all")
+	filters = _client_filter()
+	if scope not in SCOPES or filters is None:
+		return jsonify({"error": "invalid_transaction_filter"}), 400
+	query = request.args.get("q", "").strip().lower()
 	client_term = request.args.get("client", "").strip().lower()
 	status_term = request.args.get("status", "").strip().lower()
 	year_term = request.args.get("year", "").strip().lower()
@@ -79,11 +108,16 @@ def list_transactions():
 
 	offset = (page - 1) * size
 	with db_session() as session:
-		filters = []
+		if query:
+			filters.append(or_(*[
+				func.lower(field).contains(query, autoescape=True)
+				for field in (Transaction.item_description, Transaction.rfq_number, Client.name,
+					Transaction.client_po_number, Transaction.supplier_po_number)
+			]))
 		if client_term:
-			filters.append(func.lower(Client.name).contains(client_term))
+			filters.append(func.lower(Client.name).contains(client_term, autoescape=True))
 		if status_term:
-			filters.append(func.lower(func.coalesce(Transaction.status, "")).contains(status_term))
+			filters.append(STATUS.contains(status_term, autoescape=True))
 		if year_term == "undated":
 			filters.append(Transaction.date_received.is_(None))
 		elif year_range is not None:
@@ -103,20 +137,20 @@ def list_transactions():
 		stmt = (
 			select(Transaction)
 			.join(Client, Transaction.client_id == Client.id)
-			.where(*filters)
+			.where(*filters, SCOPES[scope])
 			.order_by(ordered, Transaction.id.asc() if direction == "asc" else Transaction.id.desc())
 			.offset(offset)
 			.limit(size)
 		)
 		total_stmt = (
-			select(func.count(Transaction.id))
+			select(*_counts())
 			.join(Client, Transaction.client_id == Client.id)
 			.where(*filters)
 		)
 		items = session.execute(stmt).scalars().all()
-		total = session.scalar(total_stmt) or 0
+		counts = dict(session.execute(total_stmt).mappings().one())
 		data = [_transaction_payload(item) for item in items]
-		return jsonify({"items": data, "page": page, "size": size, "total": int(total)})
+		return jsonify({"items": data, "page": page, "size": size, "total": counts[scope], "counts": counts})
 
 
 @bp.get('/years')
@@ -142,20 +176,57 @@ def get_transaction_years():
 	return jsonify({"items": items, "total": sum(item["count"] for item in items)})
 
 
+def _upcoming(session, filters, *, shipments):
+	"""One row per transaction, even when a shipment has legacy revisions."""
+	stmt = select(Transaction.id, Transaction.item_description, Client.name).join(Client)
+	if shipments:
+		latest = select(func.max(ShipmentInfo.id)).where(
+			ShipmentInfo.transaction_id == Transaction.id
+		).correlate(Transaction).scalar_subquery()
+		stmt = stmt.outerjoin(ShipmentInfo, ShipmentInfo.id == latest)
+		due = ShipmentInfo.eta_date
+		condition = SCOPES["transit"]
+	else:
+		due = Transaction.date_received
+		condition = APPROVAL
+	stmt = stmt.add_columns(due).where(*filters, condition).order_by(
+		due.asc().nullslast(), Transaction.id
+	).limit(QUEUE_SIZE)
+	return [
+		{"id": ident, "description": description, "client": client, "date": day.isoformat() if day else None}
+		for ident, description, client, day in session.execute(stmt)
+	]
+
+
 @bp.get('/summary')
 def get_transactions_summary():
-	status_text = func.coalesce(func.lower(Transaction.status), "")
-	inactive_status = status_text.in_(TERMINAL_TRANSACTION_STATUSES)
-	revenue_amount = func.coalesce(Transaction.client_po_amount, Transaction.client_quote_amount, 0)
+	filters = _client_filter()
+	if filters is None:
+		return jsonify({"error": "invalid_transaction_filter"}), 400
+	currency = func.coalesce(func.nullif(func.upper(func.trim(Transaction.client_quote_currency)), ""), "USD")
+	amount = func.coalesce(Transaction.client_po_amount, Transaction.client_quote_amount, 0)
 	with db_session() as session:
-		stmt = select(
-			func.coalesce(func.sum(case((inactive_status, 0), else_=1)), 0).label("active_count"),
-			func.coalesce(func.sum(revenue_amount), 0).label("total_revenue"),
-		)
-		row = session.execute(stmt).one()
+		row = session.execute(select(
+			*_counts(),
+			func.count().filter(APPROVAL).label("approvals"),
+			func.coalesce(func.sum(amount), 0).label("total_revenue"),
+		).where(*filters)).one()
+		values = session.execute(select(
+			currency, func.sum(amount), func.sum(func.coalesce(Transaction.client_po_amount, 0)),
+		).where(*filters, or_(Transaction.client_quote_amount.is_not(None), Transaction.client_po_amount.is_not(None)))
+		.group_by(currency).order_by(currency)).all()
 		return jsonify({
-			"active_count": int(row.active_count or 0),
-			"total_revenue": float(row.total_revenue or 0),
+			"active_count": row.active,
+			"total_count": row.all,
+			"transit_count": row.transit,
+			"approval_count": row.approvals,
+			"total_revenue": float(row.total_revenue),
+			"value_by_currency": [
+				{"currency": code, "amount": float(total), "ordered": float(ordered)}
+				for code, total, ordered in values
+			],
+			"shipments": _upcoming(session, filters, shipments=True),
+			"approvals": _upcoming(session, filters, shipments=False),
 		})
 
 

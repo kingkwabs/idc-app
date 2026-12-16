@@ -144,11 +144,26 @@ The full schema upgrade intentionally fails if it finds multiple legacy QuickBoo
 
 Rate limits use atomic PostgreSQL counters shared across workers. Attempts are committed independently of the request outcome; successful sign-in does not clear the abuse budget. The defaults are 100 password checks per client IP and 10 login attempts per account per 900 seconds. Current-password reauthentication shares a separate five-attempt account budget across email/password changes per 900 seconds. Configure `LOGIN_IP_RATE_LIMIT_ATTEMPTS`, `LOGIN_RATE_LIMIT_ATTEMPTS`, `LOGIN_RATE_LIMIT_WINDOW_SECONDS`, `REAUTH_RATE_LIMIT_ATTEMPTS`, and `REAUTH_RATE_LIMIT_WINDOW_SECONDS` to change that policy.
 
-`TRUSTED_PROXY_CIDRS` must contain only verified forwarding-proxy networks for the actual deployment. Forwarded addresses are ignored unless the connected peer is trusted, and the chain is read from right to left until its first untrusted hop. An empty value safely uses the peer address, which may group traffic behind a hosting proxy into one budget. Verify client attribution through both the Vercel proxy and direct Render endpoint before choosing limits; never use a catch-all network to make attribution work.
+`TRUSTED_PROXY_CIDRS` must contain only verified forwarding-proxy networks for the actual deployment. Forwarded addresses are ignored unless the connected peer is trusted, and the chain is read from right to left until its first untrusted hop. An empty value uses the peer address, which may group traffic behind a hosting proxy into one budget. Confirm the trust boundary from provider configuration, then reproduce both paths with fictional accounts in isolation. Check two distinct source addresses, a shared office address, spoofed headers and a peak 15-minute login burst. Stop if unrelated users share one proxy budget or the office burst exceeds the approved limit. Verify client attribution through both the Vercel proxy and direct Render endpoint before choosing limits; never use a catch-all network to make attribution work.
 
 Documents default to eight MiB per file, 100 records/128 MiB per transaction, and one GiB across stored content. Every employee has a 30-upload/900-second budget, including metadata records. `MAX_DOCUMENT_BYTES`, `MAX_DOCUMENTS_PER_TRANSACTION`, `MAX_TRANSACTION_DOCUMENT_BYTES`, `MAX_DOCUMENT_STORAGE_BYTES`, `MAX_DOCUMENT_UPLOADS_PER_WINDOW`, and `DOCUMENT_UPLOAD_WINDOW_SECONDS` configure these limits. Global capacity is checked under a PostgreSQL transaction lock, including actual legacy binary lengths. Existing content is retained when over a new limit; additional uploads are rejected until capacity is available.
 
 QuickBooks HTTP connect/read timeouts default to three/fifteen seconds, covering OAuth discovery as well as token/API calls. `QB_HTTP_CONNECT_TIMEOUT_SECONDS` and `QB_HTTP_READ_TIMEOUT_SECONDS` may change these within the enforced 30/60-second maxima. No automatic invoice retry is added after a timeout; existing reconciliation/idempotency rules still apply.
+
+On a protected restore only, run the following read-only query. Compare totals with the actual configured limits and expected upload volumes, including a maximum-size next file. Measure concurrent uploads against that restore because each global check scans document lengths under a shared lock. Stop if headroom or acceptable latency cannot be demonstrated. Capacity and proxy settings need owner sign-off.
+
+```sql
+WITH usage_by_order AS (
+  SELECT transaction_id, count(*) AS records, coalesce(sum(length(content)),0) AS bytes
+  FROM documents GROUP BY transaction_id
+)
+SELECT coalesce(sum(bytes),0) AS stored_bytes, max(bytes) AS largest_order,
+       max(records) AS most_records,
+       count(*) FILTER (WHERE records >= 100 OR bytes + 8388608 > 134217728) AS constrained_orders
+FROM usage_by_order;
+```
+
+Readiness uses transaction-local read-only mode on PostgreSQL, zero-row column checks and fixed privilege probes. Lock waits are limited to 250 ms and each probe statement to one second. Pool checkout, connection setup, secret retrieval and the physical-connection role check have separate overhead. Do not interpret these limits as an end-to-end service deadline. Investigate degraded readiness through authorized operational diagnostics without logging secrets.
 
 ### Local verification
 

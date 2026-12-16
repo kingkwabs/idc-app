@@ -34,7 +34,7 @@ def test_real_app_protects_business_routes_and_restricts_cors(
 	assert allowed.headers["Access-Control-Allow-Credentials"] == "true"
 
 
-def test_readiness_checks_the_release_schema_without_writing(app, monkeypatch, production_environment):
+def test_readiness_checks_the_release_schema_without_writing(app, monkeypatch, production_environment, caplog):
 	import database
 	from sqlalchemy import text
 	monkeypatch.setenv("SKIP_DB_INIT", "true")
@@ -43,5 +43,8 @@ def test_readiness_checks_the_release_schema_without_writing(app, monkeypatch, p
 	with database.db_session() as session:
 		assert session.scalar(text("SELECT count(*) FROM rate_limit_buckets")) == 0
 		session.execute(text("DROP TABLE rate_limit_buckets"))
-	assert client.get("/health").status_code == 503
+	response = client.get("/health")
+	assert response.status_code == 503
+	assert response.get_json() == {"status": "degraded", "database": "unavailable"}
+	assert "rate_limit_buckets" not in caplog.text
 	assert client.get("/live").status_code == 200

@@ -263,3 +263,30 @@ def test_postgres_revenue_excludes_ambiguous_po_currency(postgres):
 		])
 		session.flush()
 		assert session.execute(select(*usd_value_metrics())).one() == (17, 1)
+
+
+def test_readiness_probes_have_bounded_locks_and_no_writes(postgres, production_environment, monkeypatch, caplog):
+	import importlib
+	monkeypatch.setenv("SKIP_DB_INIT", "true")
+	client = importlib.import_module("app").create_app(initialize_database=False).test_client()
+	engine, _, _ = postgres
+	observed = []
+
+	@event.listens_for(engine, "before_cursor_execute")
+	def check_probe(conn, cursor, statement, parameters, context, executemany):
+		if statement.lstrip().startswith("SELECT a.source"):
+			cursor.execute("SELECT current_setting('transaction_read_only'), current_setting('lock_timeout'), current_setting('statement_timeout')")
+			observed.append(cursor.fetchone())
+
+	assert client.get("/health").status_code == 200
+	assert observed == [("on", "250ms", "1s")]
+	with engine.begin() as blocker:
+		blocker.execute(text("LOCK TABLE activity_logs IN ACCESS EXCLUSIVE MODE"))
+		response = client.get("/health")
+		assert response.status_code == 503
+		assert response.get_json() == {"status": "degraded", "database": "unavailable"}
+		assert "activity_logs" not in caplog.text
+	assert client.get("/health").status_code == 200
+	with engine.connect() as conn:
+		assert conn.scalar(text("SELECT count(*) FROM rate_limit_buckets")) == 0
+		assert conn.scalar(text("SELECT count(*) FROM activity_logs")) == 0

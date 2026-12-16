@@ -129,12 +129,17 @@ def create_app(initialize_database: bool | None = None) -> Flask:
 	def readiness():
 		try:
 			with db_session() as session:
+				postgres = session.get_bind().dialect.name == "postgresql"
+				if postgres:
+					session.execute(text("SET TRANSACTION READ ONLY"))
+					session.execute(text("SET LOCAL lock_timeout = '250ms'"))
+					session.execute(text("SET LOCAL statement_timeout = '1s'"))
 				# Read no business data. An unmigrated backend must never pass readiness.
 				session.execute(text("""
 					SELECT a.source, a.actor_employee_id, a.actor_name, b.key_hash, b.attempts, b.expires_at
 					FROM activity_logs a, rate_limit_buckets b WHERE false
 				"""))
-				if session.get_bind().dialect.name == "postgresql":
+				if postgres:
 					ready = session.scalar(text("""
 						SELECT has_table_privilege('activity_logs', 'INSERT')
 							AND has_sequence_privilege(pg_get_serial_sequence('activity_logs', 'id'), 'USAGE')
@@ -146,7 +151,7 @@ def create_app(initialize_database: bool | None = None) -> Flask:
 						raise RuntimeError("Required application grants are missing")
 			return jsonify({"status": "ok", "database": "connected"})
 		except Exception:
-			app.logger.exception("Database readiness check failed")
+			app.logger.warning("Database readiness check failed")
 			return jsonify({"status": "degraded", "database": "unavailable"}), 503
 
 	if initialize_database is None:

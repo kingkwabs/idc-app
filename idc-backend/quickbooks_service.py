@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, Optional
 
 from intuitlib.enums import Scopes
-from qb_transport import TimeoutAuthClient as AuthClient, TimeoutQuickBooks as QuickBooks
+from qb_transport import QB_MINOR_VERSION, TimeoutAuthClient as AuthClient, TimeoutQuickBooks as QuickBooks
 from quickbooks.exceptions import ObjectNotFoundException, QuickbooksException
 from quickbooks.objects.customer import Customer
 from quickbooks.objects.detailline import SalesItemLine, SalesItemLineDetail
@@ -289,6 +289,7 @@ class QuickBooksService:
 		self.auth_client.access_token = credentials.access_token
 		self.auth_client.refresh_token = credentials.refresh_token
 		client = QuickBooks(
+			minorversion=QB_MINOR_VERSION,
 			auth_client=self.auth_client,
 			refresh_token=credentials.refresh_token,
 			company_id=credentials.realm_id,

@@ -5,7 +5,7 @@ import pytest
 import requests
 from requests.adapters import HTTPAdapter
 
-from qb_transport import TimeoutAuthClient, TimeoutQuickBooks, quickbooks_http_timeout
+from qb_transport import QB_MINOR_VERSION, TimeoutAuthClient, TimeoutQuickBooks, quickbooks_http_timeout
 
 
 def _response(payload):
@@ -55,6 +55,7 @@ def test_quickbooks_api_transport_bounds_requests_with_sdk_default_timeout(monke
 
 	monkeypatch.setattr(HTTPAdapter, "send", send)
 	client = TimeoutQuickBooks(
+		minorversion=QB_MINOR_VERSION,
 		auth_client=SimpleNamespace(
 			client_id="test-id",
 			environment="sandbox",

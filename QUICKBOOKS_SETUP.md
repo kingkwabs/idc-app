@@ -174,7 +174,9 @@ cd idc-backend
 uv run --isolated --with-requirements requirements.txt pytest -q tests/test_qb_token_crypto.py tests/test_quickbooks_service.py tests/test_routes_quickbooks.py
 ```
 
-The tests replace both SDK clients and fail any attempted HTTP request. The root-level `test_quickbooks.py` script performs live sandbox data operations and is never part of pytest. It now reuses the production invoice planner, but run it only with `QB_ENVIRONMENT=sandbox` and the explicit `QB_ALLOW_SANDBOX_SMOKE=true` gate.
+Automated tests use synthetic data with mocked SDK or HTTP calls. The optional `idc-backend/test_quickbooks.py` runs separately. Review the exact disposable Intuit company, callback, local database, test record IDs and effects before any external operation. Never use real customers, tunnels, cloud databases, production credentials or plaintext token exports.
+
+The helper requires `QB_ENVIRONMENT=sandbox`, `QB_ALLOW_SANDBOX_SMOKE=true` and `QB_SMOKE_LOCAL_PORT` for a pre-provisioned loopback PostgreSQL database named `idc_qb_sandbox` with the `idc_smoke` runtime role. It does no schema setup. Even checking the connection can contact Intuit for discovery and migrate locally stored credentials. Customer and invoice commands require explicit IDs and can create external records. Full-test creates fictional local rows, a sandbox customer and a sandbox invoice. Review OAuth, token refresh, totals, timeout and replay evidence in the designated sandbox. Operator reconciliation is required for every pending or unknown outcome before further attempts.
 
 Perform manual end-to-end validation only in an Intuit sandbox with an approved disposable transaction. Confirm the customer, service item, amount, memo, and invoice number directly in QuickBooks.
 
@@ -197,5 +199,5 @@ EULA: https://www.idcenergy.co/eula
 - `invoice_attempt_conflict`: the company or approved payload differs from the durable first attempt. Do not bypass the attempt row; reconcile the original operation first.
 - `invoice_configuration_error`: verify the connected company and configured service item; no invoice request was accepted.
 - `invoice_outcome_unknown`: Intuit may have received the request. Verify QuickBooks first, then retry only the unchanged preview so the same request ID is reused.
-- Attempt status `unknown`: retry the unchanged operation so the same Intuit request ID is reused, then verify the result in QuickBooks.
+- Attempt status `pending` or `unknown` requires reconciliation. Inspect the original request, company and transaction in the approved sandbox. Never retry automatically or delete an attempt to clear it.
 - Disconnect returns `502`: Intuit revocation failed and local credentials were intentionally retained.

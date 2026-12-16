@@ -36,7 +36,7 @@
 - [ ] `uv run --isolated --with-requirements requirements.txt pytest -q tests/test_qb_token_crypto.py tests/test_quickbooks_service.py tests/test_routes_quickbooks.py` passes.
 - [ ] `uv run --isolated --with-requirements requirements-runtime.txt python -m py_compile quickbooks_service.py routes_quickbooks.py qb_token_crypto.py` passes.
 - [ ] Tests use mocked SDK clients and block HTTP.
-- [ ] The sandbox-only `test_quickbooks.py` smoke tool is not run under pytest or against production.
+- [ ] Review the [sandbox targets and effects](QUICKBOOKS_SETUP.md#testing-policy) separately. Automated isolation tests mock all smoke connections.
 
 ## OAuth sandbox validation
 

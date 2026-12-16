@@ -8,6 +8,10 @@ from quickbooks import QuickBooks
 from requests.adapters import HTTPAdapter
 
 
+# Match the existing default of the pinned python-quickbooks client.
+QB_MINOR_VERSION = 75
+
+
 def quickbooks_http_timeout() -> tuple[float, float]:
 	values = []
 	for name, default, maximum in (

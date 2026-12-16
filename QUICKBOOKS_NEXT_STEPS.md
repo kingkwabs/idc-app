@@ -39,7 +39,7 @@ uv run --isolated --with-requirements requirements.txt pytest -q tests/test_qb_t
 uv run --isolated --with-requirements requirements-runtime.txt python -m py_compile quickbooks_service.py routes_quickbooks.py qb_token_crypto.py
 ```
 
-These tests are fully mocked and block HTTP. The optional `test_quickbooks.py` smoke tool is sandbox-only, requires `QB_ALLOW_SANDBOX_SMOKE=true`, and must never run against production.
+These tests are fully mocked and block HTTP. Review [sandbox targets and effects](QUICKBOOKS_SETUP.md#testing-policy) separately before running the optional helper.
 
 ## 5. Validate OAuth in sandbox
 

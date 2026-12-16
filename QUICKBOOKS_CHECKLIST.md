@@ -21,7 +21,7 @@
 
 ## Database
 
-- [ ] The normal schema upgrade completed successfully.
+- [ ] The [scoped migration](DEPLOY.md#database-role-and-migration-cutover) ran in isolation and the existing QuickBooks schema was verified independently.
 - [ ] `quickbooks_tokens` enforces one singleton row and no duplicate legacy token rows exist.
 - [ ] `quickbooks_oauth_states` exists with nonce hash, employee, expiry, and used time.
 - [ ] `quickbooks_customer_mappings` has the client and realm-fingerprint uniqueness constraint.

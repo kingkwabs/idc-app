@@ -117,7 +117,7 @@ def _get_db_credentials(secret_name: Optional[str] = None) -> dict:
 			if cluster:
 				host = host or cluster.get("Endpoint")
 				port = port or cluster.get("Port")
-				dbname = dbname or cluster.get("DatabaseName") or "postgres"
+				dbname = dbname or cluster.get("DatabaseName")
 
 		missing_fields = [
 			name
@@ -204,17 +204,47 @@ def _validate_runtime_role(connection) -> None:
 	connection.rollback()
 
 
+def _verify_target(credentials: dict, *, runtime: bool) -> None:
+	"""Pin both isolated identities to the reviewed writer without sharing secrets."""
+	login = os.getenv("DB_RUNTIME_USER")
+	expected = login if runtime else os.getenv("DB_MIGRATION_USER")
+	if not login or not expected or (not runtime and login == expected):
+		raise RuntimeError("Separate database identities are required")
+	if not os.getenv("DB_SCHEMA") or any(
+		not os.getenv(setting) or os.getenv(setting) != str(credentials.get(field))
+		for setting, field in (("DB_HOST", "host"), ("DB_PORT", "port"), ("DB_NAME", "dbname"))
+	) or expected != credentials["username"]:
+		raise RuntimeError("Database credentials do not match the approved target or login")
+	if os.getenv("DB_SSLMODE") != "verify-full":
+		raise RuntimeError("DB_SSLMODE=verify-full is required for this connection")
+
+
+def _verify_session(connection, credentials: dict) -> None:
+	with connection.cursor() as cursor:
+		cursor.execute("""
+			SELECT current_database(), session_user, current_user, current_schemas(false),
+				pg_catalog.pg_is_in_recovery()
+		""")
+		expected = credentials["username"]
+		if cursor.fetchone() != (credentials["dbname"], expected, expected, [os.environ["DB_SCHEMA"]], False):
+			raise RuntimeError("Unexpected database, identity, schema search path or read replica")
+	connection.rollback()
+
+
 def _create_engine(credential_provider: Callable[[], dict], *, runtime: bool):
 
 	def connect_with_current_secret():
 		creds = credential_provider()
+		verify_target = not runtime or os.getenv("RENDER") or os.getenv("APP_ENV", "").lower() == "production"
+		if verify_target:
+			_verify_target(creds, runtime=runtime)
 		sslmode = os.getenv("DB_SSLMODE", "require" if os.getenv("RENDER") else "prefer")
 		connect_kwargs = {
 			"user": creds["username"],
 			"password": creds["password"],
 			"host": creds["host"],
 			"port": creds["port"],
-			"dbname": creds.get("dbname", "postgres"),
+			"dbname": creds["dbname"],
 			"connect_timeout": _env_int("DB_CONNECT_TIMEOUT_SECONDS", 10),
 			"options": f"-c statement_timeout={_env_int('DB_STATEMENT_TIMEOUT_MS', 30000)}",
 			"application_name": os.getenv("DB_APPLICATION_NAME", "idc-backend"),
@@ -226,9 +256,11 @@ def _create_engine(credential_provider: Callable[[], dict], *, runtime: bool):
 		if sslmode in {"verify-ca", "verify-full"} and not sslrootcert:
 			raise RuntimeError("DB_SSLROOTCERT is required when DB_SSLMODE verifies certificates")
 		connection = psycopg2.connect(**connect_kwargs)
-		if runtime and (os.getenv("RENDER") or os.getenv("APP_ENV", "").lower() == "production"):
+		if verify_target:
 			try:
-				_validate_runtime_role(connection)
+				_verify_session(connection, creds)
+				if runtime:
+					_validate_runtime_role(connection)
 			except Exception:
 				connection.close()
 				raise

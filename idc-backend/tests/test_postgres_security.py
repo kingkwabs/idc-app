@@ -9,6 +9,7 @@ from psycopg2 import sql
 import pytest
 from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.schema import CreateSchema, DropSchema
 
@@ -105,7 +106,15 @@ def test_postgres_report_keeps_one_snapshot_across_a_concurrent_cost_update(post
 		assert report["estimated_margin"] == 15
 
 
-@pytest.mark.parametrize("argv", [[], ["--security-only"]], ids=["full", "security-only"])
+@pytest.mark.parametrize("argv", [[], ["--security-only", "--full"], ["--f"]])
+def test_migration_requires_explicit_mode_before_connecting(monkeypatch, argv):
+	monkeypatch.setattr(ddl_upgrade, "get_migration_engine", lambda: pytest.fail("Unexpected connection"))
+	with pytest.raises(SystemExit) as error:
+		ddl_upgrade.main(argv)
+	assert error.value.code == 2
+
+
+@pytest.mark.parametrize("argv", [["--full"], ["--security-only"]], ids=["full", "security-only"])
 def test_postgres_migration_is_repeatable_and_preserves_unverified_legacy_activity(postgres, monkeypatch, argv):
 	engine, _, _ = postgres
 	monkeypatch.setattr(ddl_upgrade, "get_migration_engine", lambda: engine)
@@ -126,6 +135,50 @@ def test_postgres_migration_is_repeatable_and_preserves_unverified_legacy_activi
 		assert event.actor_name is None
 		assert event.action == "invoice-created"
 		assert event.details == "Unverified old attribution"
+
+
+@pytest.mark.parametrize("damage, name", [
+	("ALTER TABLE activity_logs ALTER COLUMN source SET DEFAULT 'server'", "activity_logs.source"),
+	("ALTER TABLE activity_logs DROP CONSTRAINT activity_logs_actor_employee_id_fkey", "actor_employee_id_fkey"),
+	("""ALTER TABLE activity_logs DROP CONSTRAINT ck_activity_logs_source;
+	    ALTER TABLE activity_logs ADD CONSTRAINT ck_activity_logs_source CHECK (true)""", "ck_activity_logs_source"),
+	("""DROP INDEX ix_activity_logs_note_history;
+	    CREATE INDEX ix_activity_logs_note_history ON activity_logs (transaction_id, created_at, id)
+	    WHERE source <> 'user_note'""", "ix_activity_logs_note_history"),
+	("ALTER TABLE rate_limit_buckets ALTER COLUMN attempts DROP NOT NULL", "rate_limit_buckets.attempts"),
+	("ALTER TABLE rate_limit_buckets DROP CONSTRAINT rate_limit_buckets_pkey", "rate_limit_buckets_pkey"),
+	("""DROP INDEX ix_rate_limit_buckets_expires_at;
+	    CREATE INDEX ix_rate_limit_buckets_expires_at ON rate_limit_buckets (attempts)""", "ix_rate_limit_buckets_expires_at"),
+])
+def test_migration_rejects_drift_and_rolls_back_both_batches(postgres, monkeypatch, damage, name):
+	engine, _, _ = postgres
+	monkeypatch.setattr(ddl_upgrade, "get_migration_engine", lambda: engine)
+	with engine.begin() as conn:
+		conn.execute(text("ALTER TABLE activity_logs DROP COLUMN actor_name"))
+		conn.execute(text(damage))
+		if name != "ix_rate_limit_buckets_expires_at":
+			conn.execute(text("DROP INDEX ix_rate_limit_buckets_expires_at"))
+	with pytest.raises(RuntimeError, match=name):
+		ddl_upgrade.main(["--security-only"])
+	with engine.connect() as conn:
+		assert not conn.scalar(text("""
+			SELECT EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'activity_logs'::regclass
+				AND attname = 'actor_name' AND NOT attisdropped)
+		"""))
+		if name != "ix_rate_limit_buckets_expires_at":
+			assert conn.scalar(text("SELECT to_regclass('ix_rate_limit_buckets_expires_at')")) is None
+
+
+def test_migration_aborts_on_lock_timeout_and_can_retry_after_release(postgres, monkeypatch):
+	engine, _, _ = postgres
+	monkeypatch.setattr(ddl_upgrade, "get_migration_engine", lambda: engine)
+	monkeypatch.setattr(ddl_upgrade, "LOCK_TIMEOUT", "100ms")
+	with engine.begin() as blocker:
+		blocker.execute(text("LOCK TABLE activity_logs IN ACCESS SHARE MODE"))
+		with pytest.raises(OperationalError) as error:
+			ddl_upgrade.main(["--security-only"])
+		assert isinstance(error.value.orig, psycopg2.errors.LockNotAvailable)
+	ddl_upgrade.main(["--security-only"])
 
 
 def test_security_only_leaves_legacy_employees_supplier_links_and_quickbooks_untouched(postgres, monkeypatch):

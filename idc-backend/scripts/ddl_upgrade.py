@@ -9,6 +9,8 @@ if str(ROOT_DIR) not in sys.path:
 from sqlalchemy import text
 from database import get_migration_engine
 
+LOCK_TIMEOUT = "5s"
+
 SECURITY_STATEMENTS = (
 	# Preserve historical provenance while attributing all newly recorded activity.
 	"""
@@ -289,18 +291,79 @@ STATEMENTS = [
 ]
 
 
+def verify_security_schema(conn):
+	"""IF NOT EXISTS only checks names. Reject incompatible definitions before commit."""
+	columns = set(conn.execute(text("""
+		SELECT a.attrelid::regclass::text, a.attname, format_type(a.atttypid, a.atttypmod),
+			a.attnotnull, pg_get_expr(d.adbin, d.adrelid, true)
+		FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+		WHERE a.attrelid IN ('activity_logs'::regclass, 'rate_limit_buckets'::regclass)
+			AND a.attnum > 0 AND NOT a.attisdropped
+	""")))
+	required_columns = {
+		("activity_logs", "source", "character varying(16)", True, "'legacy'::character varying"),
+		("activity_logs", "actor_employee_id", "integer", False, None),
+		("activity_logs", "actor_name", "character varying(160)", False, None),
+		("rate_limit_buckets", "key_hash", "character varying(64)", True, None),
+		("rate_limit_buckets", "attempts", "integer", True, None),
+		("rate_limit_buckets", "expires_at", "timestamp without time zone", True, None),
+	}
+	drift = [f"{table}.{name}" for table, name, *_ in required_columns - columns]
+
+	# Compare PostgreSQL's canonical forms, including check expressions and partial predicates.
+	constraints = set(conn.execute(text("""
+		SELECT conrelid::regclass::text, conname, pg_get_constraintdef(oid, true)
+		FROM pg_constraint
+		WHERE conrelid IN ('activity_logs'::regclass, 'rate_limit_buckets'::regclass)
+			AND convalidated
+	""")))
+	required_constraints = {
+		("activity_logs", "ck_activity_logs_source",
+			"CHECK (source::text = ANY (ARRAY['legacy'::character varying, 'server'::character varying, 'user_note'::character varying]::text[]))"),
+		("activity_logs", "ck_activity_logs_user_note_action",
+			"CHECK (source::text <> 'user_note'::text OR action::text = 'user-note'::text)"),
+		("activity_logs", "activity_logs_actor_employee_id_fkey",
+			"FOREIGN KEY (actor_employee_id) REFERENCES employees(id) ON DELETE SET NULL"),
+		("rate_limit_buckets", "rate_limit_buckets_pkey", "PRIMARY KEY (key_hash)"),
+	}
+	drift.extend(name for _, name, _ in required_constraints - constraints)
+	indexes = dict(conn.execute(text("""
+		SELECT indexrelid::regclass::text, pg_get_indexdef(indexrelid, 0, true)
+		FROM pg_index
+		WHERE indrelid IN ('activity_logs'::regclass, 'rate_limit_buckets'::regclass)
+			AND indisvalid AND indisready
+	""")).all())
+	history = "activity_logs USING btree (transaction_id, created_at, id) WHERE source::text"
+	for name, definition in {
+		"ix_activity_logs_event_history": f"{history} <> 'user_note'::text",
+		"ix_activity_logs_note_history": f"{history} = 'user_note'::text",
+		"ix_rate_limit_buckets_expires_at": "rate_limit_buckets USING btree (expires_at)",
+	}.items():
+		if indexes.get(name) != f"CREATE INDEX {name} ON {definition}":
+			drift.append(name)
+	if drift:
+		raise RuntimeError("Unexpected security schema definitions: " + ", ".join(sorted(drift)))
+
+
 def main(argv=None):
-	parser = argparse.ArgumentParser(description="Upgrade an existing IDC database.")
-	parser.add_argument(
+	parser = argparse.ArgumentParser(description="Upgrade an existing IDC database.", allow_abbrev=False)
+	mode = parser.add_mutually_exclusive_group(required=True)
+	mode.add_argument(
 		"--security-only", action="store_true",
 		help="Only add activity attribution and shared rate limits to an otherwise up-to-date database.",
+	)
+	mode.add_argument(
+		"--full", action="store_true",
+		help="Include historical data rewrites and duplicate supplier link removal.",
 	)
 	args = parser.parse_args(argv)
 	statements = SECURITY_STATEMENTS if args.security_only else STATEMENTS
 	engine = get_migration_engine()
 	with engine.begin() as conn:
+		conn.execute(text("SELECT set_config('lock_timeout', :timeout, true)"), {"timeout": LOCK_TIMEOUT})
 		for stmt in statements:
 			conn.execute(text(stmt))
+		verify_security_schema(conn)
 	print("Security-only upgrade completed." if args.security_only else "DDL upgrade completed.")
 
 

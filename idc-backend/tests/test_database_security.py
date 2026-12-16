@@ -112,15 +112,33 @@ def test_runtime_accepts_restricted_role_and_ends_probe_transaction():
 	assert connection.rolled_back is True
 
 
-def test_production_rejects_and_closes_privileged_connection(monkeypatch):
+def test_production_rejects_and_closes_privileged_connection(monkeypatch, production_environment):
 	connection = RoleConnection([True] * 6)
-	monkeypatch.setenv("APP_ENV", "production")
+	monkeypatch.setattr(database, "_verify_session", lambda *_: None)
 	monkeypatch.setattr(database.psycopg2, "connect", lambda **kwargs: connection)
 	options = {}
 	monkeypatch.setattr(database, "create_engine", lambda url, **kwargs: options.update(kwargs))
 	database._create_engine(lambda: {
-		"username": "test", "password": "test", "host": "localhost", "port": 5432,
+		"username": "test", "password": "test", "host": "database.example.com", "port": 5432, "dbname": "operations",
 	}, runtime=True)
 	with pytest.raises(RuntimeError, match="administration privileges"):
 		options["creator"]()
 	assert connection.closed is True
+
+
+@pytest.mark.parametrize("setting", ["DB_HOST", "DB_PORT", "DB_NAME", "DB_SCHEMA", "DB_MIGRATION_USER", "DB_RUNTIME_USER", "DB_SSLMODE"])
+def test_runner_fails_closed_before_connecting_to_unreviewed_target(production_environment, monkeypatch, setting):
+	creds = {"host": "database.example.com", "port": 5432, "dbname": "operations", "username": "owner"}
+	monkeypatch.setenv("DB_MIGRATION_USER", "owner")
+	database._verify_target(creds, runtime=False)
+	monkeypatch.setenv(setting, "owner" if setting == "DB_RUNTIME_USER" else "")
+	with pytest.raises(RuntimeError):
+		database._verify_target(creds, runtime=False)
+
+
+def test_migration_rejects_an_alias_of_runtime_credentials(production_environment, monkeypatch):
+	creds = {"host": "database.example.com", "port": 5432, "dbname": "operations", "username": "test"}
+	monkeypatch.setenv("DB_MIGRATION_USER", "owner")
+	database._verify_target(creds, runtime=True)
+	with pytest.raises(RuntimeError, match="approved target"):
+		database._verify_target(creds, runtime=False)

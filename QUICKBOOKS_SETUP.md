@@ -60,14 +60,9 @@ Store that key as a secret and back it up securely. Do not replace it casually: 
 
 Local sandbox configuration uses `QB_ENVIRONMENT=sandbox`, sandbox credentials, the local callback, and the local frontend URL. Using an encryption key locally is strongly recommended and exercises the production storage path.
 
-## 4. Apply the schema upgrade
+## 4. Verify the existing schema
 
-Deployment must run the repository's schema upgrade before the app starts:
-
-```bash
-cd idc-backend
-python scripts/ddl_upgrade.py
-```
+Follow the [isolated database cutover](DEPLOY.md#database-role-and-migration-cutover). This release requires an already-current QuickBooks schema. The scoped security upgrade does not install or repair QuickBooks. If any prerequisite is absent, stop and review a separate upgrade on a restore. Never run historical cleanup from the web service.
 
 Verify that the database contains:
 

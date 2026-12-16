@@ -27,7 +27,7 @@ Use sandbox credentials and a disposable company first. Register the callback UR
 
 ## 3. Upgrade and verify the database
 
-Run the normal deployment schema upgrade and confirm the token singleton, OAuth state, customer mapping, and invoice attempt constraints exist. Confirm the three new transaction synchronization columns are present. If more than one legacy token row exists, the upgrade intentionally stops for manual reconciliation.
+Follow the [isolated cutover](DEPLOY.md#database-role-and-migration-cutover). The security-only upgrade assumes the QuickBooks schema already exists. Before cutover confirm the token singleton, OAuth state, customer mapping, and invoice attempt constraints exist. Confirm the three new transaction synchronization columns are present. If more than one legacy token row exists, stop for manual reconciliation. The scoped command does not inspect or change token rows.
 
 If `quickbooks_tokens` already contains plaintext, back up the database and encryption key before the first request. With the key configured, the first credential read migrates all legacy fields under a token-row lock. Check for `qb:v1:` envelopes without printing or exporting their values.
 

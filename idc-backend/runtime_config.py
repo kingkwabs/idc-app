@@ -68,6 +68,7 @@ def validate_production_environment() -> None:
 		"CORS_ORIGINS",
 		"DB_CLUSTER_ARN",
 		"DB_SECRET_NAME",
+		"DB_HOST", "DB_PORT", "DB_NAME", "DB_SCHEMA", "DB_RUNTIME_USER",
 		"DB_SSLMODE",
 		"DB_SSLROOTCERT",
 		"FRONTEND_URL",

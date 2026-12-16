@@ -51,6 +51,16 @@ services:
         value: "15"
       - key: DB_USE_CLUSTER_MASTER_SECRET
         value: "false"
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        sync: false
+      - key: DB_NAME
+        sync: false
+      - key: DB_SCHEMA
+        sync: false
+      - key: DB_RUNTIME_USER
+        sync: false
       - key: DB_SECRET_NAME
         sync: false
       - key: DB_CLUSTER_ARN

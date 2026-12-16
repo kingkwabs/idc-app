@@ -114,6 +114,8 @@ def production_environment(monkeypatch, tmp_path):
 		"CORS_ORIGINS": "https://www.idcenergy.co,https://idcenergy.co",
 		"DB_CLUSTER_ARN": "arn:aws:rds:eu-north-1:123456789012:cluster:idc-energy",
 		"DB_SECRET_NAME": "app/transactions-db-config",
+		"DB_HOST": "database.example.com", "DB_PORT": "5432", "DB_NAME": "operations",
+		"DB_SCHEMA": "public", "DB_RUNTIME_USER": "test",
 		"DB_SSLMODE": "verify-full",
 		"DB_SSLROOTCERT": str(certificate),
 		"FRONTEND_URL": "https://www.idcenergy.co",

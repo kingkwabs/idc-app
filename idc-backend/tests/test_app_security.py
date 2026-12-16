@@ -32,3 +32,16 @@ def test_real_app_protects_business_routes_and_restricts_cors(
 	)
 	assert allowed.headers["Access-Control-Allow-Origin"] == "https://www.idcenergy.co"
 	assert allowed.headers["Access-Control-Allow-Credentials"] == "true"
+
+
+def test_readiness_checks_the_release_schema_without_writing(app, monkeypatch, production_environment):
+	import database
+	from sqlalchemy import text
+	monkeypatch.setenv("SKIP_DB_INIT", "true")
+	client = importlib.import_module("app").create_app(initialize_database=False).test_client()
+	assert client.get("/health").status_code == 200
+	with database.db_session() as session:
+		assert session.scalar(text("SELECT count(*) FROM rate_limit_buckets")) == 0
+		session.execute(text("DROP TABLE rate_limit_buckets"))
+	assert client.get("/health").status_code == 503
+	assert client.get("/live").status_code == 200

@@ -163,7 +163,7 @@ SELECT coalesce(sum(bytes),0) AS stored_bytes, max(bytes) AS largest_order,
 FROM usage_by_order;
 ```
 
-Readiness uses transaction-local read-only mode on PostgreSQL, zero-row column checks and fixed privilege probes. Lock waits are limited to 250 ms and each probe statement to one second. Pool checkout, connection setup, secret retrieval and the physical-connection role check have separate overhead. Do not interpret these limits as an end-to-end service deadline. Investigate degraded readiness through authorized operational diagnostics without logging secrets.
+Readiness uses transaction-local read-only mode on PostgreSQL, zero-row column checks and fixed privilege probes. Lock waits are limited to 250 ms and each probe statement to one second. Each worker allows one outstanding probe. The handler waits up to two seconds including pool checkout, secret retrieval and connection validation. A timeout or overlapping probe returns generic HTTP 503. A timed-out check retains its slot through cleanup and cannot publish a late success. This bounds request waiting and concurrent work. It cannot cancel a blocked driver or AWS call. If the dependency never returns, readiness stays degraded on that worker until recovery or a controlled restart. Measure cold starts, contention and probe frequency on the isolated service before releasing traffic. Check recovery with a fresh probe. Investigate degraded readiness through authorized operational diagnostics without logging secrets.
 
 ### Local verification
 

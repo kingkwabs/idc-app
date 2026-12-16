@@ -290,3 +290,27 @@ def test_readiness_probes_have_bounded_locks_and_no_writes(postgres, production_
 	with engine.connect() as conn:
 		assert conn.scalar(text("SELECT count(*) FROM rate_limit_buckets")) == 0
 		assert conn.scalar(text("SELECT count(*) FROM activity_logs")) == 0
+
+
+def test_readiness_recovers_after_exhausted_pool(postgres, production_environment, monkeypatch):
+	import importlib
+	import readiness
+	_, url, schema = postgres
+	monkeypatch.setenv("SKIP_DB_INIT", "true")
+	client = importlib.import_module("app").create_app(initialize_database=False).test_client()
+	engine = create_engine(url, connect_args={"options": f"-csearch_path={schema}"},
+		pool_size=1, max_overflow=0, pool_timeout=5)
+	monkeypatch.setattr(database, "_SessionLocal", sessionmaker(bind=engine))
+	try:
+		with engine.connect():
+			with monkeypatch.context() as patch:
+				patch.setattr(readiness, "_RESPONSE_BUDGET", 0.1)
+				assert client.get("/health").status_code == 503
+				assert readiness._probe_slot.locked()
+				assert client.get("/health").status_code == 503
+		assert readiness._probe_slot.acquire(timeout=2)
+		readiness._probe_slot.release()
+		assert client.get("/health").status_code == 200
+		assert engine.pool.checkedout() == 0
+	finally:
+		engine.dispose()

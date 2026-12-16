@@ -595,6 +595,17 @@ def test_create_route_reports_unknown_outcome_distinctly(app, monkeypatch, outco
 	)
 	assert response.status_code == 502
 	assert response.get_json() == {"error": "invoice_outcome_unknown"}
+	service = MagicMock()
+	monkeypatch.setattr(routes_quickbooks, "QuickBooksService", service)
+	held = client.post(f"/quickbooks/transactions/{transaction_id}/invoice-preview",
+		headers=csrf_headers(client), json={}).get_json()
+	assert not held["can_create"]
+	assert "reconciliation" in " ".join(held["errors"])
+	retry = client.post(f"/quickbooks/transactions/{transaction_id}/create-invoice",
+		headers=csrf_headers(client), json={"preview_hash": preview["preview_hash"]})
+	assert retry.status_code == 409
+	assert retry.get_json() == {"error": "invoice_outcome_unknown"}
+	service.assert_not_called()
 
 
 def test_create_route_reports_configuration_failure_before_unknown_outcome(app, monkeypatch):

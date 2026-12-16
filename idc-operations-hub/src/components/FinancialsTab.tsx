@@ -774,13 +774,13 @@ export function FinancialsTab({
       if (payload?.error === "already_invoiced") {
         message = `This transaction already has QuickBooks Invoice #${payload.invoice_number ?? "unknown"}.`;
       } else if (payload?.error === "invoice_attempt_conflict") {
-        message = "A previous invoice request is still being reconciled. Refresh the preview before taking any further action.";
+        message = "A previous invoice request conflicts with this one. Have an administrator reconcile it before proceeding.";
       } else if (payload?.error === "invoice_preview_stale" || payload?.error === "invoice_preview_required") {
         message = "The invoice inputs changed after approval. Review the refreshed preview before creating the invoice.";
       } else if (payload?.error === "invoice_configuration_error") {
         message = "QuickBooks is not configured for this invoice. Verify the active service item and connection settings before retrying.";
       } else if (payload?.error === "invoice_outcome_unknown") {
-        message = "QuickBooks may have received this invoice, but the result was not confirmed. Verify the transaction in QuickBooks before retrying the unchanged preview.";
+        message = "Invoice creation is on hold. Have an administrator reconcile the customer, currency and total in QuickBooks. Do not submit again.";
       } else if (payload?.error === "invoice_creation_failed") {
         message = "QuickBooks rejected the invoice before confirming creation. Review the connection and invoice requirements, then build a fresh preview.";
       } else {

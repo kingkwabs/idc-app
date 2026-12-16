@@ -10,7 +10,7 @@ from typing import Any, Dict, Optional
 
 from intuitlib.enums import Scopes
 from qb_transport import QB_MINOR_VERSION, TimeoutAuthClient as AuthClient, TimeoutQuickBooks as QuickBooks
-from quickbooks.exceptions import ObjectNotFoundException, QuickbooksException
+from quickbooks.exceptions import ObjectNotFoundException
 from quickbooks.objects.customer import Customer
 from quickbooks.objects.detailline import SalesItemLine, SalesItemLineDetail
 from quickbooks.objects.invoice import Invoice
@@ -51,6 +51,42 @@ class QuickBooksAttachmentsDisabledError(QuickBooksServiceError):
 
 class QuickBooksInvoiceAttemptConflict(QuickBooksServiceError):
 	"""Raised when a retry does not match its durable approved operation."""
+
+
+class InvoiceReconciliationRequired(QuickBooksServiceError):
+	"""An upstream result cannot be verified. Do not submit another invoice."""
+
+
+def _reference_value(reference) -> str | None:
+	value = reference.get("value") if isinstance(reference, dict) else getattr(reference, "value", None)
+	return value if isinstance(value, str) and value.strip() else None
+
+
+def _usd_customer_id(customer) -> str:
+	customer_id = getattr(customer, "Id", None)
+	if (not isinstance(customer_id, str) or not customer_id.strip()
+			or _reference_value(getattr(customer, "CurrencyRef", None)) != "USD"):
+		raise InvoiceReconciliationRequired("Cannot confirm a USD customer")
+	return customer_id
+
+
+def _verified_invoice_total(invoice, customer_id: str, payload_json: str) -> Decimal:
+	"""Compare the returned object to the persisted approval before acknowledging success."""
+	approved = json.loads(payload_json)
+	expected = sum(Decimal(line["amount"]) for line in approved["line_items"])
+	try:
+		total = Decimal(str(invoice.TotalAmt))
+	except (AttributeError, InvalidOperation, TypeError, ValueError):
+		total = None
+	if (
+		total is None or not total.is_finite() or total != expected
+		or _reference_value(getattr(invoice, "CurrencyRef", None)) != approved["currency"]
+		or _reference_value(getattr(invoice, "CustomerRef", None)) != customer_id
+		or any(not isinstance(field, str) or not field.strip()
+			for field in (getattr(invoice, "Id", None), getattr(invoice, "DocNumber", None)))
+	):
+		raise InvoiceReconciliationRequired("Cannot verify the returned invoice")
+	return total
 
 
 class QuickBooksCompanyConflictError(QuickBooksServiceError):
@@ -363,7 +399,9 @@ class QuickBooksService:
 		if mapping is not None:
 			try:
 				customer = Customer.get(mapping.customer_id, qb=qb_client)
-				return customer.Id
+				if _usd_customer_id(customer) != mapping.customer_id:
+					raise InvoiceReconciliationRequired("Unexpected mapped customer")
+				return mapping.customer_id
 			except ObjectNotFoundException:
 				pass
 
@@ -374,7 +412,9 @@ class QuickBooksService:
 			qb=qb_client,
 		)
 		if customers:
-			customer_id = customers[0].Id
+			if len(customers) != 1:
+				raise InvoiceReconciliationRequired("Ambiguous customer lookup")
+			customer_id = _usd_customer_id(customers[0])
 			self._store_customer_mapping(
 				mapping,
 				client.id,
@@ -387,15 +427,20 @@ class QuickBooksService:
 		customer = Customer()
 		customer.DisplayName = client.name
 		customer.CompanyName = client.name
-		saved_customer = customer.save(qb=qb_client)
+		customer.CurrencyRef = {"value": "USD"}
+		try:
+			saved_customer = customer.save(qb=qb_client)
+		except Exception as exc:
+			raise InvoiceReconciliationRequired("Cannot verify customer creation") from exc
+		customer_id = _usd_customer_id(saved_customer)
 		self._store_customer_mapping(
 			mapping,
 			client.id,
 			realm_fingerprint,
-			saved_customer.Id,
+			customer_id,
 		)
 		self.session.flush()
-		return saved_customer.Id
+		return customer_id
 
 	def _store_customer_mapping(
 		self,
@@ -436,6 +481,8 @@ class QuickBooksService:
 				"QuickBooks invoice attachments are disabled for v1"
 			)
 
+		if currency != "USD":
+			raise QuickBooksConfigurationError("A USD approval is required for invoicing")
 		qb_client = qb_client or self.get_client()
 		if qb_client is None:
 			raise QuickBooksNotConnectedError("QuickBooks is not connected")
@@ -443,7 +490,6 @@ class QuickBooksService:
 
 		request_id = _invoice_request_id(transaction.id)
 		realm_fingerprint = self.realm_fingerprint(qb_client)
-		service_item_ref = self._get_service_item(qb_client)
 		attempt = self._lock_invoice_attempt(transaction.id)
 		if attempt is not None:
 			if attempt.realm_fingerprint != realm_fingerprint:
@@ -454,6 +500,11 @@ class QuickBooksService:
 				self._apply_succeeded_attempt(transaction, attempt)
 				self.session.commit()
 				return self._attempt_result(attempt, created=False)
+
+		if (transaction.quickbooks_invoice_status in {"pending", "unknown", "succeeded"}
+				or transaction.quickbooks_invoice_id or transaction.quickbooks_invoice_number
+				or transaction.invoiced_at or (attempt is not None and attempt.status != "failed")):
+			raise InvoiceReconciliationRequired("An earlier invoice needs reconciliation")
 
 		txn_date = self._attempt_txn_date(attempt)
 		payload_json = self._invoice_payload_json(
@@ -483,27 +534,23 @@ class QuickBooksService:
 				currency=(currency or None),
 			)
 			self.session.add(attempt)
-			transaction.quickbooks_invoice_status = "pending"
-			transaction.quickbooks_realm_fingerprint = realm_fingerprint
-			self.session.flush()
 
-			# Persist the idempotency record before any invoice request. Reacquiring
-			# the transaction lock below ensures only one contender calls Intuit.
-			self.session.commit()
-			transaction = self._lock_transaction(transaction.id)
-			attempt = self._lock_invoice_attempt(transaction.id)
-			if attempt is None:
-				raise QuickBooksServiceError("Durable invoice attempt was not persisted")
-			if attempt.status == "succeeded":
-				self._apply_succeeded_attempt(transaction, attempt)
-				self.session.commit()
-				return self._attempt_result(attempt, created=False)
-
+		service_item_ref = self._get_service_item(qb_client)
+		# Persist the hold before every submission, including a retry of a known failure.
+		# Other callers seeing pending must stop, even if our final commit later fails.
 		attempt.status = "pending"
 		attempt.attempt_count += 1
 		attempt.last_error_code = None
 		transaction.quickbooks_invoice_status = "pending"
 		transaction.quickbooks_realm_fingerprint = realm_fingerprint
+		self.session.commit()
+		transaction = self._lock_transaction(transaction.id)
+		attempt = self._lock_invoice_attempt(transaction.id)
+		if (attempt is None or attempt.status != "pending" or attempt.payload_hash != payload_hash
+				or attempt.realm_fingerprint != realm_fingerprint or attempt.payload_json != payload_json
+				or attempt.request_id != request_id or transaction.quickbooks_invoice_status != "pending"
+				or transaction.client_id != json.loads(payload_json)["client_id"]):
+			raise InvoiceReconciliationRequired("Durable invoice attempt changed")
 		invoice_requested = False
 
 		try:
@@ -521,8 +568,9 @@ class QuickBooksService:
 			)
 			invoice_requested = True
 			saved_invoice = invoice.save(qb=qb_client, request_id=request_id)
+			total = _verified_invoice_total(saved_invoice, customer_id, attempt.payload_json)
 		except Exception as exc:
-			status = self._failure_status(exc, invoice_requested)
+			status = "unknown" if invoice_requested or isinstance(exc, InvoiceReconciliationRequired) else "failed"
 			attempt.status = status
 			attempt.last_error_code = self._safe_error_code(exc)
 			transaction.quickbooks_invoice_status = status
@@ -537,7 +585,7 @@ class QuickBooksService:
 		attempt.status = "succeeded"
 		attempt.invoice_id = saved_invoice.Id
 		attempt.invoice_number = saved_invoice.DocNumber
-		attempt.total_amount = self._optional_decimal(saved_invoice.TotalAmt)
+		attempt.total_amount = total
 		attempt.last_error_code = None
 		attempt.completed_at = now
 		transaction.quickbooks_invoice_id = saved_invoice.Id
@@ -568,6 +616,7 @@ class QuickBooksService:
 	) -> Invoice:
 		invoice = Invoice()
 		invoice.CustomerRef = {"value": customer_id}
+		invoice.CurrencyRef = {"value": "USD"}
 		for line_num, item in enumerate(line_items, start=1):
 			quantity = item.get("quantity", 1)
 			if quantity <= 0:
@@ -653,22 +702,9 @@ class QuickBooksService:
 		return transaction
 
 	@staticmethod
-	def _failure_status(exc: Exception, invoice_requested: bool) -> str:
-		if not invoice_requested or isinstance(exc, QuickbooksException):
-			return "failed"
-		return "unknown"
-
-	@staticmethod
 	def _safe_error_code(exc: Exception) -> str:
 		error_code = getattr(exc, "error_code", None)
 		return str(error_code) if error_code else type(exc).__name__[:100]
-
-	@staticmethod
-	def _optional_decimal(value: Any) -> Optional[Decimal]:
-		try:
-			return Decimal(str(value)) if value is not None else None
-		except (InvalidOperation, TypeError, ValueError):
-			return None
 
 	@staticmethod
 	def _apply_succeeded_attempt(

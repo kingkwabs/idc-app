@@ -154,6 +154,16 @@ def _invoice_currency_error(transaction: Transaction) -> dict | None:
 	return {"error": "unsupported_invoice_currency", "can_create": False, "errors": [message]}
 
 
+def _requires_reconciliation(session, transaction: Transaction) -> bool:
+	if transaction.quickbooks_invoice_status in {"pending", "unknown"}:
+		return True
+	# Legacy rows and interrupted commits may lack the matching transaction status.
+	status = session.scalar(select(QuickBooksInvoiceAttempt.status).where(
+		QuickBooksInvoiceAttempt.transaction_id == transaction.id
+	))
+	return status in {"pending", "unknown"} or (status == "succeeded" and not transaction.quickbooks_invoice_id)
+
+
 def _build_invoice_plan(
 	session,
 	transaction: Transaction,
@@ -168,6 +178,8 @@ def _build_invoice_plan(
 	if error := _invoice_currency_error(transaction):
 		return error
 	errors = []
+	if _requires_reconciliation(session, transaction):
+		errors.append("An earlier invoice request requires reconciliation. Do not submit another invoice.")
 	warnings = []
 	line_items = []
 	billable_cost_ids = billable_cost_ids or []
@@ -269,7 +281,10 @@ def _build_invoice_plan(
 		invoice_total - internal_supplier_cost_basis - internal_associated_costs_total
 		if internal_supplier_cost_basis is not None else None
 	)
-	already_invoiced = bool(transaction.quickbooks_invoice_id)
+	already_invoiced = bool(
+		transaction.quickbooks_invoice_id or transaction.quickbooks_invoice_number
+		or transaction.invoiced_at or transaction.quickbooks_invoice_status == "succeeded"
+	)
 
 	if associated_costs and not billable_cost_ids:
 		warnings.append("Associated costs are internal by default. Select only the costs that should be billed to the client.")
@@ -286,7 +301,7 @@ def _build_invoice_plan(
 	if transaction.supplier_po_number:
 		warnings.append("Supplier PO details are kept off the customer-facing QuickBooks memo.")
 	if already_invoiced:
-		warnings.append(f"This transaction already has QuickBooks Invoice #{transaction.quickbooks_invoice_number}.")
+		warnings.append("This transaction already has a QuickBooks invoice.")
 
 	customer_notes = _build_customer_notes(transaction, custom_notes)
 	if len(customer_notes) > 1000:
@@ -458,6 +473,9 @@ def create_invoice(current_user, transaction_id):
 
 		if error := _invoice_currency_error(transaction):
 			return jsonify(error), 400
+
+		if _requires_reconciliation(session, transaction):
+			return jsonify({"error": "invoice_outcome_unknown"}), 409
 
 		# Token refresh can commit a rotating refresh token, so it must happen
 		# before the transaction row enters the invoice critical section.

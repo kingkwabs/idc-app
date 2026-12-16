@@ -72,7 +72,9 @@
 - [ ] Success updates attempt result and all transaction synchronization fields.
 - [ ] A repeated successful operation does not create a second invoice.
 - [ ] A changed payload or realm is rejected for an existing attempt.
-- [ ] An uncertain outcome is `unknown` and retries with the same request ID.
+- [ ] Pending and unknown outcomes block a second submission, including an unchanged request.
+- [ ] Confirm USD customer and company settings. Verify the returned customer, currency, number, ID, tax and exact total. Mock missing and mismatched results and confirm no success event or retry.
+- [ ] Review legacy failed attempts and reconcile any external effects before enabling invoices.
 
 ## Disconnect and release
 

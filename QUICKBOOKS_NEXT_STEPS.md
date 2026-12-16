@@ -63,7 +63,7 @@ These tests are fully mocked and block HTTP. Review [sandbox targets and effects
 9. Confirm the local attempt is `succeeded` and the transaction synchronization fields are populated.
 10. Repeat the create action and confirm no second invoice is created.
 
-Exercise a mocked timeout or controlled sandbox failure before production. An uncertain invoice result must remain `unknown` and retry with the same request ID and unchanged payload.
+Exercise a mocked timeout or controlled sandbox failure before production. A pending or unknown result must block every resubmission until separately reviewed reconciliation. Confirm customer and company settings, returned USD currency, tax and exact invoice total against the saved approval. Reconcile legacy failures before enabling invoicing.
 
 ## 7. Validate disconnect
 

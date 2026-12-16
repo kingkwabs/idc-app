@@ -149,7 +149,9 @@ Invoice behavior is deliberately narrow:
 
 These boundaries follow Intuit's published limits for [50-character request IDs](https://developer.intuit.com/app/developer/qbpayments/docs/learn/learn-basic-field-definitions), [1,000-character invoice customer messages](https://static.developer.intuit.com/sdkdocs/qbv3doc/ippdotnetdevkitv3/html/e0ffd4e3-92c0-52fc-831e-b242d1abde97.htm), and [4,000-character invoice line descriptions](https://static.developer.intuit.com/sdkdocs/qbv3doc/ippdotnetdevkitv3/html/813f453b-2705-24b7-d9a1-62f8bc4681db.htm).
 
-The transaction row is locked during creation. Before the invoice request, the backend persists a canonical payload hash and JSON plus a stable request ID of at most 50 characters. Attempt states are `pending`, `succeeded`, `failed`, and `unknown`. An unknown outcome can be retried only against the same realm fingerprint and payload; Intuit receives the same request ID.
+The transaction row is locked during creation. Before the invoice request, the backend persists a canonical payload hash and JSON plus a stable request ID of at most 50 characters. Attempt states are `pending`, `succeeded`, `failed`, and `unknown`. A pending or unknown result blocks resubmission, even for an identical payload. A known failure before submission can be retried only with the same company, approved payload and request ID. Reconcile legacy failed attempts before rollout because previous builds could mark SDK failures after submission as failed.
+
+Confirm the approved sandbox company and its currency settings first. The service requires a USD customer and sends a USD currency reference. It checks the returned customer, invoice ID, number, currency and exact total against the saved approval. Missing currency evidence, unconfirmed customer creation, a transport error during submission or an unexpected tax adjustment puts the attempt on hold. An invoice might already exist. Review the company, customer mapping, original request ID, approved lines, tax, total and invoice in the authorized system. Escalate discrepancies to the accounting owner. There is no automatic reconciliation or override in this release. Any manual correction needs its own review and audit trail.
 
 Creation also compares the submitted preview hash with a fresh server-side plan. If transaction amounts, selected costs, quote context, or customer memo changed after review, creation returns `invoice_preview_stale` and sends nothing to Intuit.
 
@@ -198,6 +200,6 @@ EULA: https://www.idcenergy.co/eula
 - Service item not found: create an active QuickBooks `Service` item whose name exactly matches `QB_SERVICE_ITEM_NAME`.
 - `invoice_attempt_conflict`: the company or approved payload differs from the durable first attempt. Do not bypass the attempt row; reconcile the original operation first.
 - `invoice_configuration_error`: verify the connected company and configured service item; no invoice request was accepted.
-- `invoice_outcome_unknown`: Intuit may have received the request. Verify QuickBooks first, then retry only the unchanged preview so the same request ID is reused.
+- `invoice_outcome_unknown`: The result needs reconciliation. Do not resubmit, delete the attempt or bypass the hold.
 - Attempt status `pending` or `unknown` requires reconciliation. Inspect the original request, company and transaction in the approved sandbox. Never retry automatically or delete an attempt to clear it.
 - Disconnect returns `502`: Intuit revocation failed and local credentials were intentionally retained.

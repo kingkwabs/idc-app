@@ -1,44 +1,57 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { ArrowRight, Check, Clock3, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "./ui/button";
-import { WORKFLOW_STEPS } from "../lib/workflowStatus";
+import {
+  getWorkflowStatusDescription,
+  getWorkflowStatusLabel,
+  getWorkflowStepIndex,
+  WORKFLOW_STEPS,
+} from "../lib/workflowStatus";
 
 interface ProgressTrackerProps {
-  currentStepIndex?: number;
-  isShipmentConfirmed?: boolean;
-  onStepAdvance?: (stepIndex: number) => void | Promise<void>;
+  status?: string | null;
+  disabled?: boolean;
+  onStepAdvance: (stepIndex: number) => void | Promise<void>;
 }
 
-function clampStepIndex(index: number) {
-  return Math.min(Math.max(index, 0), WORKFLOW_STEPS.length - 1);
-}
-
-export function ProgressTracker({
-  currentStepIndex = 0,
-  isShipmentConfirmed = false,
-  onStepAdvance,
-}: ProgressTrackerProps) {
-  const [activeStepIndex, setActiveStepIndex] = useState(() => clampStepIndex(currentStepIndex));
+export function ProgressTracker({ status, disabled, onStepAdvance }: ProgressTrackerProps) {
+  const activeStepIndex = getWorkflowStepIndex(status);
   const [savingStepIndex, setSavingStepIndex] = useState<number | null>(null);
-  const shipmentAdvanceAttempted = useRef(false);
+  const currentStep = WORKFLOW_STEPS[activeStepIndex];
 
-  useEffect(() => {
-    setActiveStepIndex(clampStepIndex(currentStepIndex));
-  }, [currentStepIndex]);
+  if (!currentStep) {
+    return (
+      <section
+        aria-labelledby="workflow-progress-title"
+        className="rounded-lg border border-border bg-card p-4 shadow-[var(--shadow-card)] sm:p-5"
+      >
+        <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+          <Clock3 aria-hidden="true" className="size-4" />
+          <span id="workflow-progress-title">Current workflow stage</span>
+        </div>
+        <p aria-live="polite" className="mt-2 text-lg font-semibold tracking-[-0.01em] text-foreground">
+          {getWorkflowStatusLabel(status)}
+        </p>
+        <p className="mt-1 text-sm leading-5 text-muted-foreground">{getWorkflowStatusDescription(status)}</p>
+      </section>
+    );
+  }
 
-  const handleAdvanceStep = useCallback(async (targetIndex?: number) => {
-    const nextIndex = clampStepIndex(targetIndex ?? activeStepIndex + 1);
-    if (nextIndex <= activeStepIndex || savingStepIndex !== null) return;
+  const nextIndex = activeStepIndex + 1;
+  const nextStep = WORKFLOW_STEPS[nextIndex];
+  const progressPercent = Math.round(((activeStepIndex + 1) / WORKFLOW_STEPS.length) * 100);
+  const isSaving = savingStepIndex !== null;
 
-    const targetStep = WORKFLOW_STEPS[nextIndex];
-    if (targetStep.id === "payment-received") {
+  const handleAdvanceStep = async () => {
+    if (disabled || isSaving || !nextStep) return;
+    if (nextStep.id === "payment-received") {
       const confirmed = window.confirm(
         "Confirm that the client payment has actually reached the expected account. Creating a QuickBooks invoice is not payment confirmation.",
       );
       if (!confirmed) return;
     }
-    if (targetStep.id === "loans-cleared") {
+    if (nextStep.id === "loans-cleared") {
       const confirmed = window.confirm(
         "Confirm that all bank loans tied to this transaction have been cleared.",
       );
@@ -47,10 +60,9 @@ export function ProgressTracker({
 
     setSavingStepIndex(nextIndex);
     try {
-      await onStepAdvance?.(nextIndex);
-      setActiveStepIndex(nextIndex);
+      await onStepAdvance(nextIndex);
       toast.success("Workflow status updated", {
-        description: `Transaction moved to ${WORKFLOW_STEPS[nextIndex].label}.`,
+        description: `Transaction moved to ${nextStep.label}.`,
       });
     } catch (error) {
       toast.error("Could not update workflow status", {
@@ -61,34 +73,7 @@ export function ProgressTracker({
     } finally {
       setSavingStepIndex(null);
     }
-  }, [activeStepIndex, onStepAdvance, savingStepIndex]);
-
-  const shippingIndex = WORKFLOW_STEPS.findIndex(
-    (step) => step.id === "shipment-clearance-delivery",
-  );
-
-  useEffect(() => {
-    if (!isShipmentConfirmed) {
-      shipmentAdvanceAttempted.current = false;
-      return;
-    }
-    if (
-      shippingIndex === -1
-      || currentStepIndex >= shippingIndex
-      || activeStepIndex >= shippingIndex
-      || shipmentAdvanceAttempted.current
-    ) {
-      return;
-    }
-
-    shipmentAdvanceAttempted.current = true;
-    void handleAdvanceStep(shippingIndex);
-  }, [activeStepIndex, currentStepIndex, handleAdvanceStep, isShipmentConfirmed, shippingIndex]);
-
-  const currentStep = WORKFLOW_STEPS[activeStepIndex] ?? WORKFLOW_STEPS[0];
-  const nextStep = WORKFLOW_STEPS[activeStepIndex + 1];
-  const progressPercent = Math.round(((activeStepIndex + 1) / WORKFLOW_STEPS.length) * 100);
-  const isSaving = savingStepIndex !== null;
+  };
 
   return (
     <section aria-labelledby="workflow-progress-title" className="space-y-4">
@@ -118,7 +103,7 @@ export function ProgressTracker({
             <Button
               type="button"
               onClick={() => void handleAdvanceStep()}
-              disabled={isSaving}
+              disabled={disabled || isSaving}
               className="w-full lg:w-auto"
             >
               {isSaving ? (
@@ -147,6 +132,7 @@ export function ProgressTracker({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={progressPercent}
+            aria-valuetext={`${currentStep.label}, step ${activeStepIndex + 1} of ${WORKFLOW_STEPS.length}`}
             className="h-2 overflow-hidden rounded-full bg-muted"
           >
             <div
@@ -209,9 +195,9 @@ export function ProgressTracker({
                 {isNext ? (
                   <button
                     type="button"
-                    disabled={isSaving}
+                    disabled={disabled || isSaving}
                     aria-label={`Move workflow to ${step.label}`}
-                    onClick={() => void handleAdvanceStep(index)}
+                    onClick={() => void handleAdvanceStep()}
                     className={`${stageClassName} outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring-soft)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:active:scale-100`}
                   >
                     {isTargetSaving ? (

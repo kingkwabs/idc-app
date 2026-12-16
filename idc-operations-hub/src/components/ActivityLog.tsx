@@ -1,19 +1,12 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, Clock3 } from "lucide-react";
 
-import { listActivity } from "../lib/api";
+import { listActivity, type ActivityEntry } from "../lib/api";
 import { formatEasternDateTime } from "../lib/dateTime";
 import { Skeleton } from "./ui/skeleton";
 
 interface ActivityLogProps {
   transactionId: number;
-}
-
-interface ActivityItem {
-  id: number;
-  action: string;
-  details?: string;
-  created_at: string;
 }
 
 function errorMessage(error: unknown): string {
@@ -25,8 +18,19 @@ function formatAction(action: string): string {
   return label ? label.charAt(0).toUpperCase() + label.slice(1) : "Transaction updated";
 }
 
+function activityProvenance(activity: ActivityEntry): string {
+  if (activity.source !== "server" && activity.source !== "user_note") {
+    return "Legacy record · Actor unverified";
+  }
+
+  const source = activity.source === "server" ? "Server event" : "Employee note";
+  const actor = activity.actor_name?.trim()
+    || (activity.actor_employee_id ? `Employee #${activity.actor_employee_id}` : "Actor not recorded");
+  return `${source} · ${actor}`;
+}
+
 export function ActivityLog({ transactionId }: ActivityLogProps) {
-  const [items, setItems] = useState<ActivityItem[]>([]);
+  const [items, setItems] = useState<ActivityEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,7 +61,7 @@ export function ActivityLog({ transactionId }: ActivityLogProps) {
       <header className="flex items-center justify-between gap-4 border-b bg-secondary px-5 py-4">
         <div>
           <h3 id="activity-log-title" className="text-base font-semibold tracking-tight text-foreground">Activity log</h3>
-          <p className="mt-0.5 text-sm text-muted-foreground">Recorded changes to this transaction.</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">Events, employee notes, and legacy history for this transaction.</p>
         </div>
         <span className="text-sm font-medium text-muted-foreground" aria-live="polite">
           {loading ? "Loading" : error ? "Unavailable" : `${items.length} ${items.length === 1 ? "event" : "events"}`}
@@ -104,9 +108,12 @@ export function ActivityLog({ transactionId }: ActivityLogProps) {
                   <span className="font-medium">{formatAction(activity.action)}</span>
                   {activity.details ? <span className="text-muted-foreground">: {activity.details}</span> : null}
                 </p>
-                <time dateTime={activity.created_at} className="mt-1 block text-xs text-muted-foreground">
-                  {formatEasternDateTime(activity.created_at, "Time unavailable")}
-                </time>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                  <span>{activityProvenance(activity)}</span>
+                  <time dateTime={activity.created_at}>
+                    {formatEasternDateTime(activity.created_at, "Time unavailable")}
+                  </time>
+                </div>
               </div>
             </li>
           ))}

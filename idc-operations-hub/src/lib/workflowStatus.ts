@@ -29,42 +29,27 @@ export const MANUAL_WORKFLOW_STATUSES: WorkflowStep[] = [
 ];
 
 const STATUS_BY_ID = new Map(MANUAL_WORKFLOW_STATUSES.map(status => [status.id, status]));
+const STATUS_BY_LABEL = new Map(MANUAL_WORKFLOW_STATUSES.map(step => [step.label.toLowerCase(), step.id]));
 
 export function getCanonicalWorkflowStatus(status?: string | null): string {
-  if (!status) return WORKFLOW_STEPS[0].id;
-  if (STATUS_BY_ID.has(status)) return status;
-
-  const normalized = status.trim().toLowerCase();
-  if (!normalized) return WORKFLOW_STEPS[0].id;
-  if (normalized.includes("cancel")) return "cancelled";
-  if (normalized.includes("hold")) return "on-hold";
-  if (normalized.includes("loan") && (normalized.includes("clear") || normalized.includes("settle"))) return "loans-cleared";
-  if (normalized.includes("paid") || normalized.includes("payment")) return "payment-received";
-  if (normalized.includes("delivery") || normalized.includes("delivered")) return "shipment-clearance-delivery";
-  if (normalized.includes("shipping arrangement") || normalized.includes("leadtime")) return "leadtime-shipping-arrangement";
-  if (normalized.includes("ship") || normalized.includes("clearance")) return "shipment-clearance-delivery";
-  if (normalized.includes("docs") || normalized.includes("documents")) return "delivery-docs-submitted";
-  if (normalized.includes("po")) {
-    if (normalized.includes("supplier")) return "po-to-suppliers";
-    if (normalized.includes("confirm") || normalized.includes("received")) return "client-confirmed-po";
-    return "client-draft-po";
-  }
-  if (normalized.includes("approval") || normalized.includes("approve")) return "director-approval";
-  if (normalized.includes("proposal") && normalized.includes("sent")) return "proposal-sent-client";
-  if (normalized.includes("proposal")) return "prepare-proposal";
-  if (normalized.includes("quotation") || normalized.includes("quote")) return "receive-supplier-quotes";
-  if (normalized.includes("rfq") && (normalized.includes("receive") || normalized.includes("received"))) return "rfq-from-client";
-  if (normalized.includes("rfq")) return "rfqs-to-suppliers";
-  if (normalized.includes("commercial")) return "commercial-arrangements";
-  if (normalized.includes("progress") || normalized.includes("processing") || normalized.includes("work")) return "commercial-arrangements";
-
-  return status;
+  // Imported stages are free text. "Awaiting payment" must never become "Payment Received".
+  const value = status?.trim();
+  if (!value) return WORKFLOW_STEPS[0].id;
+  const normalized = value.toLowerCase();
+  if (STATUS_BY_ID.has(normalized)) return normalized;
+  return STATUS_BY_LABEL.get(normalized) ?? value;
 }
 
 export function getWorkflowStepIndex(status?: string | null): number {
   const canonicalStatus = getCanonicalWorkflowStatus(status);
-  const index = WORKFLOW_STEPS.findIndex(step => step.id === canonicalStatus);
-  return index >= 0 ? index : 0;
+  return WORKFLOW_STEPS.findIndex(step => step.id === canonicalStatus);
+}
+
+export function shipmentConfirmationAdvances(status?: string | null): boolean {
+  const stage = status?.trim().toLowerCase();
+  if (!stage) return true;
+  const index = WORKFLOW_STEPS.findIndex(step => step.id === stage);
+  return index >= 0 && index < getWorkflowStepIndex("shipment-clearance-delivery");
 }
 
 export function getWorkflowStatusLabel(status?: string | null): string {

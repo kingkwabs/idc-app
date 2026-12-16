@@ -1,5 +1,29 @@
 # IDC Energy Deployment Guide
 
+## Review and rollout for the transaction release
+
+**Hold the production merge and deployment until the changes and this plan have been reviewed and approved.** This release keeps the existing UI. It adds internal management reports, General and categorized attachments, editable shipments and the security controls below. The redesign is excluded.
+
+### Before approval
+
+- Check the exact candidate commit, CI and both [repository scans](#release-security-gate). Recheck the deployed revisions, deployment triggers and rollback targets for Render and every Vercel project attached to this repository. Treat a merge into a production branch as a deployment.
+- Use a local or isolated test API with fictional transactions. Vercel preview builds use the same rewrite to the live Render service as production. Keep real logins and writes out of previews.
+- Verify that the target schema matches the preceding release, including employee sessions, QuickBooks and document tables. Check actual document byte totals against the [upload limits](#abuse-controls-and-capacity). Confirm proxy attribution, TLS and secrets, including the existing QuickBooks encryption key. Record which release and configuration can be restored without exposing secrets.
+
+### After approval
+
+1. Pause automatic production deploys and Blueprint sync, or arrange an equivalent controlled rollout. Verify that the frontend can be held until the API passes its checks. Stop before merging if deployment order cannot be controlled.
+2. Rehearse the [database cutover](#database-role-and-migration-cutover) on a protected, isolated restore. Verify both the previous and candidate releases with restricted credentials. Schedule a quiet window in Eastern time, take a fresh RDS snapshot and confirm the restore path. Stop on schema drift, missing grants, an untested rollback or a failed snapshot.
+3. Apply only the two security changes below to the **existing database**. Verify legacy rows, new indexes, counter access and permissions before releasing the backend. No transaction, shipment or document copy is required.
+4. Merge only the reviewed candidate after the gates pass. Deploy Render first with the restricted identity. Verify the running revision, `/live`, `/health`, sign-in and an authenticated transaction report. Check the document list for `upload_policy`. Wait for all old workers to drain. A successful `/health` only proves database connectivity.
+5. Release the matching Vercel build only after the API passes. Ask staff to refresh open tabs. The previous frontend can show an activity warning after a successful financial save. Check saved values before retrying. Verify [role and browser checks](#frontend-on-vercel) and the workflows below. Monitor sign-in errors, 429s, 5xx responses, database locks and upload failures before restoring normal deployment settings.
+
+Use a designated test transaction for authorized writes. Check both employee and administrator access. Preview, print and download the report, comparing saved references, supplier costs, margin and Eastern timestamp. Upload a General PDF or saved email before any RFQ file. Check PO number validation, then correct tracking and ETA, reload and compare the report and attributed history. Confirm sign-out. Exercise invoicing only in an isolated QuickBooks sandbox.
+
+### Stop and rollback
+
+On failed checks, hold further releases and pause writes if data integrity is uncertain. Restore the previous Vercel production build first if it changed. Then restore the recorded Render artifact and compatible configuration, keeping the restricted login, `DB_USE_CLUSTER_MASTER_SECRET=false` and the old pre-deploy command disabled. Recheck sign-in, reads, writes and logs. Leave the additive columns, table and indexes in place so new activity and counters survive. For actual data damage, restore the snapshot separately and reconcile intervening writes before any approved database switch.
+
 ## Release security gate
 
 Before any production push, both repository scans must pass:
@@ -14,7 +38,7 @@ The history scan intentionally blocks deployment when a credential was committed
 
 ## Backend on Render
 
-Deploy from the repository root with `render.yaml`. The service uses `idc-backend` as its root directory, installs `requirements-runtime.txt`, downloads the AWS RDS CA bundle, applies `scripts/ddl_upgrade.py` in Render's pre-deploy phase, and then starts Gunicorn.
+Deploy from the repository root with `render.yaml`. The service uses `idc-backend` as its root directory, installs `requirements-runtime.txt`, downloads the AWS RDS CA bundle, and starts Gunicorn with query-free access logging. Schema migrations run first in a **separate migration environment**, with a separate AWS identity. The web service must not be able to retrieve migration or master credentials.
 
 The health endpoints are:
 
@@ -36,13 +60,32 @@ QB_CLIENT_SECRET
 QB_TOKEN_ENCRYPTION_KEY
 ```
 
-`DB_SECRET_NAME` should remain pointed at the stable application configuration secret, such as `app/transactions-db-config`. The backend follows `DB_CLUSTER_ARN` to the RDS-managed rotating credential secret, so Render does not need a new database password after each rotation.
+`DB_SECRET_NAME` identifies application credentials, or a stable configuration secret with `db_credentials_secret_arn`/`db_credentials_secret_name` pointing at a rotating **restricted application user** secret. Credentials are fetched for each physical connection, so rotation does not require a deployment. `DB_CLUSTER_ARN` supplies missing host/port/database metadata only. It never selects the cluster's master secret. Remove `rds_master_secret_*` references. Explicitly set `DB_USE_CLUSTER_MASTER_SECRET=false` during the transition and rollback window because the preceding build defaults to master credentials. The new API rejects a true value.
 
 The AWS identity used by Render needs only the permissions required to:
 
 - read the stable application configuration secret;
-- read the RDS-managed rotating secret;
-- call `rds:DescribeDBClusters`.
+- read the explicitly referenced application-user secret;
+- call `rds:DescribeDBClusters` only if connection metadata comes from the cluster.
+
+Remove access to master and migration secrets from that AWS policy. Production connections fail closed if the login/effective role has administrative memberships, database/schema CREATE rights, or owns application tables. Do not grant the runtime role membership in the migration role.
+
+### Database role and migration cutover
+
+The release assumes an otherwise current schema. The scoped upgrade adds `source`, `actor_employee_id` and `actor_name` to `activity_logs`, plus attribution constraints and two history indexes. Existing activity defaults to `legacy` with no inferred actor. The new `rate_limit_buckets` table and expiry index store shared counters for sign-in, reauthentication and uploads. Reports and shipment edits use existing business records.
+
+1. Use an administrator outside the web service to prepare a migration role that owns the application objects, and a separate runtime login role with no administrative powers. Set passwords privately; do not put them in scripts or command history. Audit existing ownership before transferring individual application objects.
+2. Revoke schema CREATE from `PUBLIC` where necessary. Grant the runtime role CONNECT to the application database, USAGE on the application schema, SELECT/INSERT/UPDATE/DELETE on its tables, and USAGE/SELECT on its sequences. The runtime role must not own the database, schema, tables, or sequences. Grant schema CREATE and existing object ownership only to the migration role.
+3. Configure the migration role's default privileges so new application tables grant runtime SELECT/INSERT/UPDATE/DELETE and new sequences grant runtime USAGE/SELECT. These defaults apply to objects created by that migration role; do not assume a grant on existing tables covers future tables.
+4. Store the identities in separate Secrets Manager secrets. Verify secret access and any required KMS decrypt permissions separately. Give the isolated runner its own AWS identity, region, database metadata, `DB_MIGRATION_SECRET_NAME`, `DB_SSLMODE=verify-full` and `DB_SSLROOTCERT` pointing at its RDS CA bundle. Keep migration credentials off Render. Confirm the intended database and schema search path under both users. The migration role needs ownership of `activity_logs`, REFERENCES on `employees(id)` and schema USAGE/CREATE.
+5. Disable the previous Render pre-deploy command in the dashboard before changing credentials. Prepare the restricted configuration above. Keep the old workers' configuration available until they drain, then retire their old access. Verify the rollback build can start with only the restricted configuration.
+6. From `idc-backend` in the isolated runner at the reviewed revision, run the following command once. The two changes commit together. Allow for locks during ALTER and index creation. On a timeout or any error, stop and investigate before retrying.
+
+```sh
+python scripts/ddl_upgrade.py --security-only
+```
+
+Verify runtime grants on `rate_limit_buckets`, existing tables and sequences. The command neither provisions roles nor grants permissions. The default full upgrade also performs historical employee normalization, supplier link cleanup and QuickBooks checks. Reserve that path for a separately reviewed upgrade.
 
 Do not configure legacy `APP_USER` or `APP_PASS` values. Authentication uses employee rows, opaque server-side sessions, and administrator-created accounts.
 
@@ -59,7 +102,7 @@ python scripts/add_employee.py
 unset NEW_EMPLOYEE_PASSWORD
 ```
 
-The script uses the same rotating database credentials, validation, password policy, and Argon2 hashing as the application. It creates an admin that must change its temporary password at first sign-in and refuses to run when an active admin already exists. `ALLOW_ADDITIONAL_ADMIN_BOOTSTRAP=true` is an explicit emergency-recovery override; remove it immediately after use.
+The script uses the restricted runtime database credentials, validation, password policy, and Argon2 hashing as the application. It creates an admin that must change its temporary password at first sign-in and refuses to run when an active admin already exists. `ALLOW_ADDITIONAL_ADMIN_BOOTSTRAP=true` is an explicit emergency-recovery override; remove it immediately after use.
 
 ### Required Render configuration
 
@@ -78,7 +121,21 @@ QB_SERVICE_ITEM_NAME=Services
 
 Confirm `QB_SERVICE_ITEM_NAME` matches the intended active QuickBooks `Service` item before deployment. Preserve the Fernet encryption key separately from the database backup.
 
-The schema upgrade intentionally fails if it finds multiple legacy QuickBooks token rows. Reconcile those rows manually rather than allowing a deployment to guess which company credential should survive.
+The full schema upgrade intentionally fails if it finds multiple legacy QuickBooks token rows. Reconcile those rows manually rather than allowing a deployment to guess which company credential should survive.
+
+### Abuse controls and capacity
+
+Rate limits use atomic PostgreSQL counters shared across workers. Attempts are committed independently of the request outcome; successful sign-in does not clear the abuse budget. The defaults are 100 password checks per client IP and 10 login attempts per account per 900 seconds. Current-password reauthentication shares a separate five-attempt account budget across email/password changes per 900 seconds. Configure `LOGIN_IP_RATE_LIMIT_ATTEMPTS`, `LOGIN_RATE_LIMIT_ATTEMPTS`, `LOGIN_RATE_LIMIT_WINDOW_SECONDS`, `REAUTH_RATE_LIMIT_ATTEMPTS`, and `REAUTH_RATE_LIMIT_WINDOW_SECONDS` to change that policy.
+
+`TRUSTED_PROXY_CIDRS` must contain only verified forwarding-proxy networks for the actual deployment. Forwarded addresses are ignored unless the connected peer is trusted, and the chain is read from right to left until its first untrusted hop. An empty value safely uses the peer address, which may group traffic behind a hosting proxy into one budget. Verify client attribution through both the Vercel proxy and direct Render endpoint before choosing limits; never use a catch-all network to make attribution work.
+
+Documents default to eight MiB per file, 100 records/128 MiB per transaction, and one GiB across stored content. Every employee has a 30-upload/900-second budget, including metadata records. `MAX_DOCUMENT_BYTES`, `MAX_DOCUMENTS_PER_TRANSACTION`, `MAX_TRANSACTION_DOCUMENT_BYTES`, `MAX_DOCUMENT_STORAGE_BYTES`, `MAX_DOCUMENT_UPLOADS_PER_WINDOW`, and `DOCUMENT_UPLOAD_WINDOW_SECONDS` configure these limits. Global capacity is checked under a PostgreSQL transaction lock, including actual legacy binary lengths. Existing content is retained when over a new limit; additional uploads are rejected until capacity is available.
+
+QuickBooks HTTP connect/read timeouts default to three/fifteen seconds, covering OAuth discovery as well as token/API calls. `QB_HTTP_CONNECT_TIMEOUT_SECONDS` and `QB_HTTP_READ_TIMEOUT_SECONDS` may change these within the enforced 30/60-second maxima. No automatic invoice retry is added after a timeout; existing reconciliation/idempotency rules still apply.
+
+### Local verification
+
+Run `python -m pytest -q tests`, `pip-audit -r requirements.txt`, and Bandit before release. The dependency audit includes runtime and development tools. The PostgreSQL migration, privilege, and concurrency tests run in CI against an isolated PostgreSQL 17 service. Locally they run only when `IDC_TEST_DATABASE_URL` points to a disposable **local** database named `idc_security_test`; no application or production URL is accepted. Frontend checks are `npm ci`, `npm test`, `npm run build:check`, `npm run lint`, and full `npm audit --audit-level=moderate`, using Node 22.22.2 or newer supported releases.
 
 ## Frontend on Vercel
 

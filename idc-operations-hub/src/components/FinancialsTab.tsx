@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { trackTransactionWrite } from "../lib/transactionWrites";
 import {
   addTransactionSupplier,
   createAssociatedCost,
@@ -466,10 +467,10 @@ export function FinancialsTab({
 
     setAmountSaving(true);
     try {
-      await updateTransaction(transactionId, {
+      await trackTransactionWrite(transactionId, () => updateTransaction(transactionId, {
         ...(clientAmountValidation.value !== savedClientPoAmount && { client_po_amount: clientAmountValidation.value }),
         ...(supplierAmountValidation.value !== savedSupplierPoAmount && { supplier_po_amount: supplierAmountValidation.value }),
-      });
+      }));
 
       setSavedClientPoAmount(clientAmountValidation.value);
       setSavedSupplierPoAmount(supplierAmountValidation.value);
@@ -513,7 +514,7 @@ export function FinancialsTab({
     setSupplierLinking(true);
     setSupplierActionError(null);
     try {
-      await addTransactionSupplier(transactionId, supplier.id);
+      await trackTransactionWrite(transactionId, () => addTransactionSupplier(transactionId, supplier.id));
       setLinkedSuppliers((current) => [...current, supplier].sort((left, right) => left.name.localeCompare(right.name)));
       setSupplierToAdd("");
       toast.success("Supplier linked", { description: `${supplier.name} is now available for quote entry.` });
@@ -527,7 +528,7 @@ export function FinancialsTab({
   };
 
   const handleCreateAndLinkSupplier = async (payload: SupplierCreate) => {
-    const supplier = await createAndLinkTransactionSupplier(transactionId, payload);
+    const supplier = await trackTransactionWrite(transactionId, () => createAndLinkTransactionSupplier(transactionId, payload));
     setAvailableSuppliers((current) =>
       [...current, supplier].sort((left, right) => left.name.localeCompare(right.name)),
     );
@@ -570,13 +571,13 @@ export function FinancialsTab({
 
     setQuoteCreating(true);
     try {
-      const result = await createSupplierQuote(transactionId, {
+      const result = await trackTransactionWrite(transactionId, () => createSupplierQuote(transactionId, {
         supplier_id: supplier.id,
         amount: amount.value,
         currency,
         lead_time_days: leadTime.value,
         notes: newQuote.notes.trim() || undefined,
-      });
+      }));
       const createdQuote: SupplierQuoteOut = {
         id: result.id,
         supplier_id: supplier.id,
@@ -619,11 +620,11 @@ export function FinancialsTab({
 
     setCostCreating(true);
     try {
-      const result = await createAssociatedCost(transactionId, {
+      const result = await trackTransactionWrite(transactionId, () => createAssociatedCost(transactionId, {
         description,
         amount: amount.value,
         status: newCost.status,
-      });
+      }));
       const createdCost: AssociatedCostOut = {
         id: result.id,
         description,
@@ -653,7 +654,7 @@ export function FinancialsTab({
     setPendingCostAction({ costId: cost.id, kind: "status" });
     setCostActionError(null);
     try {
-      await updateAssociatedCost(transactionId, cost.id, { status });
+      await trackTransactionWrite(transactionId, () => updateAssociatedCost(transactionId, cost.id, { status }));
       setCosts((current) => current.map((item) => (item.id === cost.id ? { ...item, status } : item)));
       toast.success("Cost status updated", { description: `${cost.description} is now ${status}.` });
     } catch (error: unknown) {
@@ -669,7 +670,7 @@ export function FinancialsTab({
     setPendingCostAction({ costId: cost.id, kind: "delete" });
     setCostActionError(null);
     try {
-      await deleteAssociatedCost(transactionId, cost.id);
+      await trackTransactionWrite(transactionId, () => deleteAssociatedCost(transactionId, cost.id));
       setCosts((current) => current.filter((item) => item.id !== cost.id));
       setBillableCostIds((current) => {
         const next = new Set(current);
@@ -751,10 +752,10 @@ export function FinancialsTab({
     setInvoiceCreating(true);
     setInvoiceActionError(null);
     try {
-      const result = await createQuickBooksInvoice(transactionId, {
+      const result = await trackTransactionWrite(transactionId, () => createQuickBooksInvoice(transactionId, {
         ...invoicePayload,
         preview_hash: invoicePreview.preview_hash,
-      });
+      }));
       setInvoicePreview(result.invoice_preview);
       toast.success("QuickBooks invoice created", {
         description: `Invoice #${result.invoice_number} was created for ${formatMoney(Number(result.total))}.`,

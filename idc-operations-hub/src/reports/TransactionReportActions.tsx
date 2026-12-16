@@ -4,6 +4,7 @@ import { Download, FileText, LoaderCircle, Printer } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle, DialogTrigger } from "../components/ui/dialog";
 import { fetchTransactionReport } from "../lib/api";
+import { useTransactionSaving } from "../lib/transactionWrites";
 import { describeReport, type ReportView } from "./transactionReport";
 import "./transactionReport.css";
 
@@ -62,6 +63,7 @@ function ReportPreview({ report }: { report: ReportView }) {
 type ReportAction = "preview" | "download";
 
 export function TransactionReportActions({ transactionId, disabled }: { transactionId: number; disabled?: boolean }) {
+  const saving = useTransactionSaving(transactionId);
   const disclosureId = useId();
   const [open, setOpen] = useState(false);
   const [report, setReport] = useState<ReportView | null>(null);
@@ -72,7 +74,7 @@ export function TransactionReportActions({ transactionId, disabled }: { transact
   useEffect(() => () => request.current?.abort(), []);
 
   async function run(action: ReportAction, snapshot?: ReportView) {
-    if (request.current) return;
+    if (request.current || saving || disabled) return;
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
@@ -118,7 +120,7 @@ export function TransactionReportActions({ transactionId, disabled }: { transact
       className="h-10"
       variant={snapshot ? "default" : "outline"}
       aria-describedby={snapshot ? undefined : disclosureId}
-      disabled={disabled || busy !== null}
+      disabled={disabled || saving || busy !== null}
       onClick={() => void run("download", snapshot)}
     >
       {busy === "download" ? <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" /> : <Download aria-hidden />}
@@ -129,12 +131,12 @@ export function TransactionReportActions({ transactionId, disabled }: { transact
   return (
     <div className="space-y-2">
       <p id={disclosureId} className="text-xs font-medium text-muted-foreground">
-        Internal report · Includes supplier costs
+        {saving ? "Saving changes… Reports will be available when saving finishes." : "Internal report · Includes supplier costs"}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Dialog open={open} onOpenChange={togglePreview}>
           <DialogTrigger asChild>
-            <Button type="button" variant="outline" className="h-10" aria-describedby={disclosureId} disabled={disabled || busy !== null}>
+            <Button type="button" variant="outline" className="h-10" aria-describedby={disclosureId} disabled={disabled || saving || busy !== null}>
               <FileText aria-hidden /> Preview report
             </Button>
           </DialogTrigger>

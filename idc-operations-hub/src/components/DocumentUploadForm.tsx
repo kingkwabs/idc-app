@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import { LoaderCircle, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { trackTransactionWrite } from "../lib/transactionWrites";
 
 import { uploadDocument, type DocumentCategory, type DocumentUploadPolicy } from "../lib/api";
 import { documentCategories, documentSelection, getUploadError, readFileAsBase64 } from "../lib/documents";
@@ -36,13 +37,13 @@ export function DocumentUploadForm({ transactionId, policy, onUploaded }: Docume
     setBusy(true);
     setError(null);
     try {
-      await uploadDocument(transactionId, {
+      await trackTransactionWrite(transactionId, async () => uploadDocument(transactionId, {
         category,
         name: file.name,
         mime_type: selectedFormat.mime_type,
         content_base64: await readFileAsBase64(file),
         ...(reference && { po_number: reference }),
-      });
+      }));
     } catch (uploadError) {
       setError(getUploadError(uploadError));
       return;

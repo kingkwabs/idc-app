@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { listDocuments, uploadDocument, type DocumentUploadPolicy } from "../lib/api";
+import { TransactionReportActions } from "../reports/TransactionReportActions";
 import { DocumentsTab } from "./DocumentsTab";
 
 vi.mock("../lib/api", async (importOriginal) => ({
@@ -207,4 +208,19 @@ it.each([true, false])("only offers a download when file content exists (%s)", a
   await user.click(screen.getByRole("button", { name: "Actions for old.pdf" }));
   expect(Boolean(screen.queryByRole("menuitem", { name: "Download" }))).toBe(has_content);
   expect(screen.getByRole("menuitem", { name: "Delete" })).toBeTruthy();
+});
+
+it("keeps reports disabled when leaving Documents during an upload", async () => {
+  let complete!: (value: { id: number }) => void;
+  upload.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+  const user = userEvent.setup();
+  const { rerender } = render(<><TransactionReportActions transactionId={42} /><DocumentsTab transactionId={42} /></>);
+  await user.upload(await screen.findByLabelText("File"), pdf);
+  submitUpload();
+  await waitFor(() => expect(upload).toHaveBeenCalledOnce());
+  rerender(<TransactionReportActions transactionId={42} />);
+  const download = screen.getByRole<HTMLButtonElement>("button", { name: "Download PDF" });
+  expect(download.disabled).toBe(true);
+  complete({ id: 8 });
+  await waitFor(() => expect(download.disabled).toBe(false));
 });

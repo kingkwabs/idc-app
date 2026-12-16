@@ -186,3 +186,24 @@ it("distinguishes a legacy invoice ID from no invoice without exposing the ID", 
   expect(invoice(true)).toBe("Created");
   expect(invoice(false)).toBe("No invoice recorded");
 });
+
+it("waits for concurrent saves on this transaction and releases after a failed write", async () => {
+  const { trackTransactionWrite } = await import("../lib/transactionWrites");
+  let finish!: () => void;
+  const first = trackTransactionWrite(42, () => new Promise<void>(resolve => { finish = resolve; }));
+  const second = trackTransactionWrite(42, async () => { throw new Error("rejected"); });
+  const { rerender } = render(<TransactionReportActions transactionId={42} />);
+  const unavailable = () => ["Preview report", "Download PDF"].map(name =>
+    screen.getByRole<HTMLButtonElement>("button", { name }).disabled);
+  expect(unavailable()).toEqual([true, true]);
+  await expect(second).rejects.toThrow("rejected");
+  expect(unavailable()).toEqual([true, true]);
+  rerender(<TransactionReportActions transactionId={43} />);
+  expect(unavailable()).toEqual([false, false]);
+  rerender(<TransactionReportActions transactionId={42} />);
+  expect(unavailable()).toEqual([true, true]);
+  finish();
+  await first;
+  await waitFor(() => expect(unavailable()).toEqual([false, false]));
+  expect(fetchReport).not.toHaveBeenCalled();
+});

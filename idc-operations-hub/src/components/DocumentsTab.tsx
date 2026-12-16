@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { trackTransactionWrite } from "../lib/transactionWrites";
 
 import {
   deleteDocument,
@@ -90,7 +91,7 @@ export function DocumentsTab({ transactionId, onDocumentsChanged }: DocumentsTab
     setActionError(null);
 
     try {
-      await deleteDocument(transactionId, file.id);
+      await trackTransactionWrite(transactionId, () => deleteDocument(transactionId, file.id));
       onDocumentsChanged?.();
       await load();
       toast.success(`${file.name} was deleted`);

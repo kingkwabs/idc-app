@@ -1,0 +1,26 @@
+<svg viewBox="0 0 520 270" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <defs>
+  <pattern id="coast" width="5.6" height="5.6" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.66" fill="#cfb599"/></pattern>
+  <linearGradient id="arc" x1="0" x2="1"><stop stop-color="#a25a18"/><stop offset=".45" stop-color="#ee9a25"/><stop offset="1" stop-color="#b97928"/></linearGradient>
+ </defs>
+ <g fill="url(#coast)">
+ <!-- Gulf of Mexico and eastern seaboard -->
+ <path d="M0 6H102l-8 9 9 9 14 2 2 14 15-10-6-18 16-12h9l3 13 18 6 7 10-2 14 18 2 14 12-20 5-11-4-12 12-14 2-13 14-8 9-3 15-13 9-10 11 3 19-6 3-13-20-13-2-7 5-13-4-8 13-9 2-1 14 14 9 12-1 8-12 14 2-6 11 9 5v13l10 6 10 2 2 7-17-6-14-11-15-1-20-7-11-9-12-14-10-15-5-2 8 21-9-6L0 140z"/>
+ <path d="M150 80l16-5 3 4-11 4zM100 156l16 1 11 6-15 1zm30 7 14 2 4 5-17-1zm-12 6 6 3-11 1zM205 59l13 8-12 10-8-6zM115 193l14-11 25 4 11 10 10-2 9 13 29 8 2 13-16 20-5 22h-53l-3-13-14-7-19-23 5-18z"/>
+ <path d="M190 0h100l-12 15-22 4-17 10-5 15-11 6-7-8-2-19-17-10zM288 29l20-4 5 8-14 5z"/>
+ <!-- Europe and West Africa -->
+ <path d="M383 0h23l-20 19-9 18-14 6-4-12 8-12zm-6 46 15-16 22-7 7-16 14-7h85v112l-16-3-12-15-22 2-9-13-20-4-7 1-11-10-11 3 9 11-22 5-8-10-7-2 6 9-7 6-5-11-12-11 1 11 9 11-7 1-7-8-10-9-11 4-2 14-22 5-1-18 18-4-6-10 14-4 9-7 14-1 5-9zM337 40l8 10-4 8-14 2 7-10-3-9zM324 47l-2 11-8-1 3-8z"/>
+ <path d="M326 107l22-7 17 3-1 9 12 4 7-5 25 4 9 21 9 14 25 3-13 23-10 8-7 26-14 14 2 26-12 20h-35l-3-19-13-26 4-17-9-22-11-9-33-1-16-17 1-18 11-13 10-4 4-13zM433 225l9-7 3 11-9 21-9-4zM419 106l33-3 12 10 12 10-10 13-23 9-16-11z"/>
+ </g>
+ <path d="M64 132Q215 -21 327 178" stroke="url(#arc)" stroke-width="2.3" fill="none" stroke-dasharray="5 6" stroke-linecap="round"/>
+ <g fill="#ef9b25" stroke="#fffefa" stroke-width="3">
+  <circle cx="64" cy="132" r="14" fill-opacity=".32" stroke="none"/><circle cx="64" cy="132" r="7"/>
+  <circle cx="327" cy="178" r="14" fill-opacity=".32" stroke="none"/><circle cx="327" cy="178" r="7"/>
+ </g>
+ <g transform="translate(185 65) rotate(4)">
+ <circle r="23" fill="#e6a947" opacity=".24"/><circle r="18" fill="#332f2d"/>
+ <path d="M-11 -6l2-1 5 5h4l-5-10h3L5-2h5q5 2 0 4H5L-2 12h-3L0 2h-4l-5 5h-2l2-7Z" fill="#fffefa"/>
+ </g>
+ <g fill="#fffefa" stroke="#eddfce"><rect x="26" y="151" width="76" height="26" rx="13"/><rect x="299" y="196" width="56" height="26" rx="13"/></g>
+ <g font-family="Urbanist, sans-serif" font-size="14" font-weight="600" fill="#342f2c" text-anchor="middle"><text x="64" y="169">Houston</text><text x="327" y="214">Tema</text></g>
+</svg>

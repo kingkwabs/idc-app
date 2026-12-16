@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taste · Sky and glass / IDC Energy</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  :root { --canvas: #e9ebee; --canvas-ink: #505760; }
+</style>
+<style id="values">
+  :root {
+    --taste-ground: #f7fbfd;
+    --taste-card: #ffffff;
+    --taste-ink: #414854;
+    --taste-ink-soft: #91979d;
+    --taste-line: #e9edf0;
+    --taste-accent: #accdea;
+    --taste-light: #c9def1;
+    --taste-good: #9dda8f;
+    --taste-alert: #f79090;
+    --taste-hold: #f6d55d;
+    --taste-sans: Urbanist, sans-serif;
+    --taste-radius: 48px;
+  }
+</style>
+<script src="canvas.js"></script>
+</head>
+<body>
+<!--
+TASTE · Sky and glass
+Source: https://www.behance.net/gallery/232759773/Clerio-CRM-Financial-AI-UX-UI-Dashboard-Design · 15 Dec 2026 EST
+source.png is the reference: not committed, remove it before sharing
+Feels: Daylight blue, a polished glass turbine and quiet white cards with fine instrument marks.
+Rules:
+  - Urbanist 500 at 72/78 and −0.025em for titles, 500 at 20/26 for cards, 400 at 16/22 for body.
+  - Use #accdea fading to #c9def1 across the top 40% and #f7fbfd under unshadowed #ffffff panels.
+  - Center 12 tapered glass vanes behind 5 tabs. The selected tab rises by 40px and flows into the panel.
+  - Use 48px card corners and round 44px controls with a 1px translucent edge. Leave 12px between panels.
+  - Numerals at 300 and 44/48 sit above 2px ticks. Keep green, coral and yellow to marks under 16px wide.
+  - Auxiliary content takes about 1/3 of the width. Leave more space above a value than below it.
+Swaps: None. Urbanist from Fontsource under OFL. The title size and accent hex codes come from the published style sheet.
+Estimates: Tracking, weights per role, line heights, corners and spacing read by eye from static boards. No motion shown.
+Avoid: Thick progress bars, dark panel shadows, colored card fills and boxed-in numbers.
+-->
+<template id="reference" data-name="Source · Clerio CRM · Behance · 1440 × 900" data-x="0" data-y="0" data-w="720">
+  <style>:host {display:block;background:#fff} img{display:block;width:100%}</style>
+  <img src="source.png" width="720" height="450" alt="Full first desktop screen of Clerio CRM on Behance, for private comparison">
+</template>
+
+<template id="palette" data-name="Palette · blue light and small signals" data-x="780" data-y="0" data-w="660">
+  <style>
+    :host{display:block;background:var(--taste-ground);font:400 15px/20px var(--taste-sans);color:var(--taste-ink)}
+    .key{padding:32px;height:386px;display:flex;flex-direction:column;justify-content:space-between}
+    .strip{display:flex;overflow:hidden;height:108px;border-radius:24px;outline:1px solid var(--taste-line)}
+    .strip i{background:var(--c);flex:var(--n)}
+    .chips{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 12px}
+    .chips i{display:block;width:32px;height:16px;border-radius:10px;background:var(--c);outline:1px solid #0001;margin-bottom:4px}
+    small{display:block;font-size:13px;line-height:18px;color:#69727e}
+  </style>
+  <div class="key"><div class="strip"></div><div class="chips"></div>
+  <small>Approximate shares of the dashboard in the desktop mockup. Signals each cover less than 0.1%.</small></div>
+</template>
+<script>
+taste.setup("palette", root => {
+  const colors = [
+    ["card",47.47,"Cards"],["ground",11.13,"Panel well"],["accent",15.52,"Sky"],["light",19.73,"Sky highlight"],
+    ["line",3.61,"Dividers"],["ink-soft",1.45,"Captions"],["ink",0.41,"Figures"],["#278bc9",0.58,"Glass rim"],
+    ["good",0.03,"On track"],["alert",0.05,"Exception"],["hold",0.01,"Awaiting"]
+  ]
+  for (const [role,n,name] of colors) {
+    const hex = role.startsWith("#") ? role : getComputedStyle(document.documentElement).getPropertyValue("--taste-"+role).trim()
+    root.querySelector(".strip").insertAdjacentHTML("beforeend", '<i style="--c:'+hex+';--n:'+n+'"></i>')
+    root.querySelector(".chips").insertAdjacentHTML("beforeend", '<div><i style="--c:'+hex+'"></i>'+hex.toUpperCase()+'<small>'+name+' · '+n+'%</small></div>')
+  }
+})
+</script>
+
+<template id="fonts" data-name="Fonts · Urbanist variable" data-x="1500" data-y="0" data-w="640">
+  <style>
+    :host{display:block;background:var(--taste-card);font:400 22px/28px var(--taste-sans);color:var(--taste-ink)}
+    article{padding:36px;height:378px;display:grid;align-content:space-between}
+    header,section,footer{display:flex;align-items:center;justify-content:space-between}
+    b{font:400 164px/.95 var(--taste-sans);letter-spacing:-.055em;color:var(--taste-accent)}
+    aside{font-size:19px;line-height:1.55}
+    section{border-bottom:1px solid var(--taste-line);padding:11px 0;font-size:25px}
+    small{font-size:15px;font-weight:400;color:#707984}
+  </style>
+  <article>
+    <header><b>Aa</b><aside>ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789 &amp; $ %</aside></header>
+    <div>
+      <section style="font-weight:300">Below the surface <small>300 · large numbers</small></section>
+      <section>Port of departure <small>400 · labels and body</small></section>
+      <section style="font-weight:500">Cargo manifest <small>500 · titles and controls</small></section>
+    </div>
+    <footer>Urbanist <small>Original family · no substitution</small></footer>
+  </article>
+</template>
+
+<template id="scale" data-name="Type scale · headings to small figures" data-x="0" data-y="542" data-w="670">
+  <style>
+    :host{display:block;background:var(--taste-card);font:400 16px/22px var(--taste-sans);color:var(--taste-ink)}
+    article{padding:30px 32px;height:370px;display:flex;flex-direction:column;justify-content:space-between}
+    div{display:flex;align-items:baseline;justify-content:space-between;border-bottom:1px solid var(--taste-line);padding-bottom:12px}
+    div:last-child{border:0;padding:0}
+    small{font:400 14px/20px var(--taste-sans);color:#737b86;letter-spacing:0}
+  </style>
+  <article>
+    <div style="font:500 72px/78px var(--taste-sans);letter-spacing:-.025em">Open sea<small>Page · 500 · 72/78 · −0.025em</small></div>
+    <div style="font:300 44px/48px var(--taste-sans);letter-spacing:-.025em">$86,425.00<small>Value · 300 · 44/48 · −0.025em</small></div>
+    <div style="font:500 20px/26px var(--taste-sans);letter-spacing:-.01em">Delivery window<small>Card · 500 · 20/26 · −0.01em</small></div>
+    <div>Two orders in transit<small>Body · 400 · 16/22 · 0em</small></div>
+    <div style="font:500 14px/18px var(--taste-sans)">Review quotes<small>Action · 500 · 14/18 · 0em</small></div>
+    <div style="font:400 13px/18px var(--taste-sans)">Last updated today<small>Caption · 400 · 13/18 · 0em</small></div>
+  </article>
+</template>
+
+<template id="signature" data-name="Signature · prismatic fan and rising client tab" data-x="730" data-y="542" data-w="920">
+  <style>
+    :host{display:block;background:linear-gradient(112deg,var(--taste-accent),var(--taste-light));color:var(--taste-ink);font:400 16px/22px var(--taste-sans)}
+    article{height:430px;overflow:hidden;position:relative}
+    .wheel{position:absolute;width:460px;left:50%;top:44px;transform:translateX(-50%)}
+    .tabs{position:absolute;inset:auto 24px 112px;display:flex;gap:8px;align-items:end}
+    button{height:78px;display:flex;align-items:center;gap:12px;padding:0 22px;width:32%;background:#ffffff26;backdrop-filter:blur(16px);border:0;border-radius:34px 34px 0 0;color:white;font:500 18px/22px var(--taste-sans);text-align:left;cursor:pointer}
+    button:hover{background:#ffffff50} button:active{background:#ffffff70} button:focus-visible{outline:3px solid #24588a;outline-offset:-5px}
+    small{display:block;font:400 14px/18px var(--taste-sans);opacity:.8}
+    i{font:500 21px/1 var(--taste-sans);margin-left:auto}
+    .chosen{background:var(--taste-ground);display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:18px 24px;height:82px;flex:1;position:relative;border-radius:36px 36px 0 0;z-index:1}
+    .chosen:before,.chosen:after{content:"";position:absolute;bottom:0;width:24px;height:24px;background:radial-gradient(circle at 0 0,transparent 23px,var(--taste-ground) 24px);right:100%}
+    .chosen:after{right:auto;left:100%;transform:scaleX(-1)}
+    .chosen i{border-radius:50%;border:1px solid var(--taste-line);width:40px;height:40px;display:grid;place-items:center}
+    .amount{grid-column:1/-1;display:flex;align-items:center;gap:10px;font-size:22px}
+    .amount small{color:var(--taste-ink-soft)}
+    .dock{position:absolute;bottom:0;height:112px;width:100%;background:var(--taste-ground);border-radius:var(--taste-radius) var(--taste-radius) 0 0;display:flex;gap:12px;padding:12px 12px 0;box-sizing:border-box}
+    .dock div{background:var(--taste-card);border-radius:40px 40px 0 0;flex:1;padding:28px 30px;font-size:20px;font-weight:500}
+    .dock small{margin-top:8px;color:var(--taste-ink-soft)}
+  </style>
+  <article><div class="wheel">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" fill="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="idcRotor-outer" x1="0" y1="0" x2=".65" y2=".95">
+      <stop stop-color="#fff"/>
+      <stop offset=".26" stop-color="#fff" stop-opacity=".1"/>
+      <stop offset=".62" stop-color="#009ef3" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#efffff" stop-opacity=".8"/>
+    </linearGradient>
+    <linearGradient id="idcRotor-glass" x1="0" y1=".3" x2="1" y2=".65">
+      <stop stop-color="#f2fcff"/>
+      <stop offset=".09" stop-color="#80b9e2"/>
+      <stop offset=".24" stop-color="#abc6dc"/>
+      <stop offset=".6" stop-color="#9cb9ce"/>
+      <stop offset=".79" stop-color="#93acc2"/>
+      <stop offset="1" stop-color="#638baa"/>
+    </linearGradient>
+    <linearGradient id="idcRotor-top" x1="0" y1="0" x2=".02" y2="1">
+      <stop stop-color="#fff" stop-opacity=".99"/>
+      <stop offset=".32" stop-color="#c2ecff" stop-opacity=".4"/>
+      <stop offset=".52" stop-color="#0294e0" stop-opacity=".33"/>
+      <stop offset=".85" stop-color="#0074af" stop-opacity=".58"/>
+      <stop offset="1" stop-color="#fcffff"/>
+    </linearGradient>
+    <linearGradient id="idcRotor-left" gradientUnits="userSpaceOnUse" x1="-25" y1="24" x2="-11.5" y2="22">
+      <stop stop-color="#fffffe"/>
+      <stop offset=".21" stop-color="#f3ffff"/>
+      <stop offset=".35" stop-color="#4fbdff"/>
+      <stop offset=".51" stop-color="#007acc"/>
+      <stop offset=".68" stop-color="#6bd2ff"/>
+      <stop offset=".84" stop-color="#eff9ff"/>
+      <stop offset="1" stop-color="#86b0d0"/>
+    </linearGradient>
+    <linearGradient id="idcRotor-right" gradientUnits="userSpaceOnUse" x1="12" y1="21" x2="23" y2="22.5">
+      <stop stop-color="#acceeb"/>
+      <stop offset=".2" stop-color="#eef7ff"/>
+      <stop offset=".4" stop-color="#0277d7"/>
+      <stop offset=".53" stop-color="#0072b1"/>
+      <stop offset=".72" stop-color="#46baf7"/>
+      <stop offset=".95" stop-color="#fff"/>
+    </linearGradient>
+    <linearGradient id="idcRotor-shine" x1="0" y1="0" x2=".14" y2="1">
+      <stop stop-color="#fff" stop-opacity=".03"/>
+      <stop offset=".22" stop-color="#fff" stop-opacity=".58"/>
+      <stop offset=".52" stop-color="#fff" stop-opacity=".22"/>
+      <stop offset=".73" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".65"/>
+    </linearGradient>
+    <linearGradient id="idcRotor-base" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#1676b6"/>
+      <stop offset=".35" stop-color="#6eb1de"/>
+      <stop offset=".57" stop-color="#fff"/>
+      <stop offset=".87" stop-color="#ebfcff"/>
+      <stop offset="1" stop-color="#358bc9"/>
+    </linearGradient>
+    <radialGradient id="idcRotor-light">
+      <stop stop-color="#037fcc" stop-opacity=".49"/>
+      <stop offset="1" stop-color="#26a7e1" stop-opacity="0"/>
+    </radialGradient>
+
+    <path id="idcRotor-outline" d="M-29 19Q-31 4 -13 4Q-2 3 13 4Q31 4 29 19L17 99Q15 113 5 113H-5Q-15 113 -17 99Z"/>
+    <path id="idcRotor-face" d="M-16 20 Q-16 17 -12 17H11Q15 17 15 20L10 98Q10 104 4 104H-5Q-11 104 -11 99Z"/>
+    <g id="idcRotor-prism">
+      <use href="#idcRotor-outline" fill="currentColor"/>
+      <use href="#idcRotor-outline" fill="url(#idcRotor-outer)" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M-27 16 Q-30 8 -11 5H13Q28 6 27 16Q25 21 16 20L-19 19Q-25 20 -27 16Z" fill="url(#idcRotor-top)" opacity="var(--idc-cap,.76)"/>
+      <path d="M-24 19Q-18 15 -13 16L-9 20 L-5 104Q-12 106 -14 101Z" fill="url(#idcRotor-left)" opacity="var(--idc-rim,1)"/>
+      <path d="M11 17 Q17 15 24 20L14 100Q11 106 4 105Z" fill="url(#idcRotor-right)"/>
+      <path d="M-14 99Q-11 104 -3 102L7 102Q12 102 14 99Q14 111 5 111H-5Q-12 111 -14 99Z" fill="url(#idcRotor-base)"/>
+      <use href="#idcRotor-face" fill="url(#idcRotor-glass)"/>
+      <use href="#idcRotor-face" fill="currentColor" opacity=".05"/>
+      <path d="M-13 18H-2L9 102L1 103Z" fill="url(#idcRotor-shine)" opacity=".32"/>
+      <path d="M-17 17 Q-10 14 14 16L10 90L12 18 M-15 23L-11 99L-14 19" fill="white" opacity=".88"/>
+      <path d="M-22 18 L-13 103 Q-18 93 -24 21 M17 15 L23 21 L14 84 Z" fill="url(#idcRotor-shine)"/>
+      <path d="M-24 11Q-18 5 6 7Q-19 9 -19 13 M-17 15Q-1 12 14 16Q7 14 -17 17" fill="#fff" opacity=".8"/>
+      <path d="M-27 20 L-15 101Q-12 110 -6 111L-10 107 L-12 103 M26 19Q26 33 14 100" fill="#fff" opacity=".86"/>
+      <path d="M-12 102Q-12 109 5 108Q12 108 13 102L8 105L-6 106Z" fill="#fff" opacity=".9"/>
+      <use href="#idcRotor-outline" fill="currentColor" opacity="var(--idc-shade,0)"/>
+      <path d="M-13 101C-11 107 10 107 12 101C12 110 -12 110 -13 101" fill="#155681" opacity=".42"/>
+      <path d="M-14 15 Q-13 17 -10 17L-11 19L-17 18M-19 20L-13 83L-19 24 M16 19L11 98Q16 61 16 19" fill="white" opacity=".7"/>
+    </g>
+  </defs>
+  <ellipse cx="303" cy="209" rx="94" ry="162" fill="url(#idcRotor-light)"/>
+  <g transform="translate(200)" color="#fff">
+    <use href="#idcRotor-prism" transform="rotate(-77 0 200)" style="--idc-cap:.18;--idc-rim:.3"/>
+    <use href="#idcRotor-prism" transform="rotate(-47 0 200)" style="--idc-cap:.2;--idc-rim:.55"/>
+    <use href="#idcRotor-prism" transform="rotate(-17 0 200)" style="--idc-cap:.15"/>
+    <use href="#idcRotor-prism" transform="rotate(13 0 200)" style="--idc-cap:.28" color="#f7fcff"/>
+    <g style="--idc-shade:.26">
+      <use href="#idcRotor-prism" transform="rotate(43 0 200)" color="#067bcc"/>
+      <use href="#idcRotor-prism" transform="rotate(73 0 200)" color="#017dbd"/>
+      <use href="#idcRotor-prism" transform="rotate(103 0 200)" color="#005990"/>
+      <use href="#idcRotor-prism" transform="rotate(133 0 200)" color="#005e9f"/>
+      <use href="#idcRotor-prism" transform="rotate(163 0 200)" color="#097ab1"/>
+      <use href="#idcRotor-prism" transform="rotate(193 0 200)" color="#158ccd"/>
+    </g>
+    <use href="#idcRotor-prism" transform="rotate(223 0 200)" color="#79d4ff"/>
+    <use href="#idcRotor-prism" transform="rotate(253 0 200)" color="#d8f5ff"/>
+  </g>
+</svg>
+
+  </div>
+  <div class="tabs">
+    <button aria-label="Previous client"></button>
+    <div class="chosen" aria-live="polite"></div>
+    <button aria-label="Next client"></button>
+  </div>
+  <div class="dock"><div>Estimates<small>Quotes in review</small></div><div>Commitments<small>Orders on file</small></div><div>Dispatch<small>Next departure</small></div></div>
+  </article>
+</template>
+<script>
+taste.setup("signature", root => {
+  const projects = [["North Bank","1530","$75.6k"],["Estuary","6215","$64.2k"],["Beacon","3478","$38.6k"]]
+  const [prev,next] = root.querySelectorAll("button")
+  let current = 1
+  const label = ([name,id]) => '<svg width="23" height="23" viewBox="0 0 24 24" fill="currentColor"><path d="M2 9 12 2v7L2 16zm5 7 15-11v7L7 23z"/></svg><span>'+name+'<small>Ref. '+id+'</small></span><i>↗</i>'
+  function select(n) {
+    current = (n + 3) % 3
+    prev.innerHTML = label(projects[(current+2)%3])
+    next.innerHTML = label(projects[(current+1)%3])
+    root.querySelector(".chosen").innerHTML = label(projects[current])+'<div class="amount"><small>Order value</small>'+projects[current][2]+'</div>'
+  }
+  prev.onclick = () => select(current-1)
+  next.onclick = () => select(current+1)
+  select(current)
+})
+</script>
+
+<template id="gauge" data-name="Meter · thin split scale" data-x="1710" data-y="542" data-w="430">
+  <style>
+    :host{background:var(--taste-ground);display:grid;place-items:center;height:430px;color:var(--taste-ink);font:400 16px/22px var(--taste-sans)}
+    article{width:326px;padding:30px;border-radius:var(--taste-radius);background:var(--taste-card)}
+    header,section,footer{display:flex;align-items:center;justify-content:space-between}
+    header{font:500 20px/26px var(--taste-sans);letter-spacing:-.01em}
+    button{border:1px solid var(--taste-line);background:white;border-radius:50%;width:44px;height:44px;font:400 21px var(--taste-sans);color:inherit;cursor:pointer}
+    button:hover{background:var(--taste-ground)}button:active{background:var(--taste-line)}button:focus-visible{outline:3px solid #24588a}
+    p,section,footer{margin:6px 0;color:var(--taste-ink-soft);font-size:14px}
+    output{display:flex;gap:10px;align-items:center;font:300 44px/48px var(--taste-sans);letter-spacing:-.025em;margin:38px 0 24px}
+    i{background:var(--taste-good);width:16px;height:16px;border-radius:50%;color:#fff;font:500 13px/16px var(--taste-sans);text-align:center}
+    .meter{height:38px;background:linear-gradient(90deg,var(--taste-good) var(--share),var(--taste-line) var(--share));mask:repeating-linear-gradient(90deg,#000 0 2px,transparent 2px 8px)}
+  </style>
+  <article>
+    <header>Quote coverage <button aria-label="Switch between percentage and count" aria-pressed="false">↗</button></header>
+    <p>Supplier replies this week</p>
+    <output>67.5% <i>↗</i></output>
+    <section><span>Received</span><span>Waiting</span></section>
+    <div class="meter" style="--share:67.5%"></div>
+    <footer><span>27</span><span>13</span></footer>
+  </article>
+</template>
+<script>
+taste.setup('gauge',root=>{
+  const button = root.querySelector('button')
+  button.onclick = () => {
+    const on = button.getAttribute('aria-pressed') !== 'true'
+    button.setAttribute('aria-pressed',on)
+    root.querySelector('output').firstChild.textContent = on ? '27 of 40' : '67.5%'
+  }
+})
+</script>
+
+<template id="pulse" data-name="Card · daily volume and exceptions" data-x="0" data-y="1064" data-w="720">
+  <style>
+    :host{display:grid;place-items:center;background:var(--taste-ground);color:var(--taste-ink);font:400 16px/22px var(--taste-sans);height:398px}
+    article{background:var(--taste-card);border-radius:var(--taste-radius);width:596px;padding:28px 32px 32px}
+    header,section{display:flex;align-items:center;justify-content:space-between}
+    header{font:500 20px/26px var(--taste-sans);letter-spacing:-.01em}
+    button{border:1px solid var(--taste-line);border-radius:50%;width:44px;height:44px;background:#fff;color:inherit;font:400 21px var(--taste-sans);cursor:pointer}
+    button:hover{background:var(--taste-ground)}button:active{background:var(--taste-line)}button:focus-visible{outline:3px solid #24588a}
+    section{margin:24px 0 8px;align-items:start}
+    output{font:300 44px/48px var(--taste-sans);display:block;margin-top:8px;letter-spacing:-.025em}
+    small{display:block;color:var(--taste-ink-soft);font-size:14px}
+    aside{display:grid;grid-template-columns:1fr 1fr;gap:16px 38px;font-size:20px}
+    i{display:inline-block;border-radius:50%;margin-left:6px;background:var(--c);width:14px;height:14px;vertical-align:1px}
+    .bars{height:120px;display:flex;align-items:end;justify-content:space-between}
+    b{display:block;width:2px;position:relative;border-radius:10px;background:var(--c)}
+    b[data-mark]::before{content:attr(data-mark);position:absolute;bottom:calc(100% + 8px);left:-6px;border-radius:50%;font:500 12px/14px var(--taste-sans);color:white;text-align:center;width:14px;background:var(--c)}
+  </style>
+  <article>
+    <header>Dispatch reliability <button aria-label="Show completed count" aria-pressed="false">↗</button></header>
+    <section>
+      <div><small>On schedule this quarter</small><output>89.47%</output></div>
+      <aside><div>68<i style="--c:var(--taste-good)"></i><small>On time</small></div><div>8<i style="--c:var(--taste-alert)"></i><small>Delayed</small></div>
+      <div>5<i style="--c:var(--taste-hold)"></i><small>Planned</small></div><div>76<i style="--c:var(--taste-accent)"></i><small>Sent</small></div></aside>
+    </section>
+    <div class="bars"></div>
+  </article>
+</template>
+<script>
+taste.setup("pulse",root=>{
+  const heights = [11,12,15,23,12,9,10,13,12,14,38,32,47,51,39,72,68,55,16,21,16,15,49,68,79,67,58,51,47,39,48,39,44,55,70,78,87,85,93,102]
+  for(let i=0;i<73;i++){
+    const hue = i<10 || i>40 ? 'line' : i<18 ? 'good' : i<22 ? 'alert' : i===39 ? 'hold' : 'good'
+    const bar = document.createElement('b')
+    bar.style.cssText = 'height:'+(heights[i]??(i%3+10))+'px;--c:var(--taste-'+hue+')'
+    if(i===20 || i===40) bar.dataset.mark = i===20 ? '↘' : '↗'
+    root.querySelector('.bars').append(bar)
+  }
+  const button = root.querySelector('button')
+  button.onclick = () => {
+    const on = button.getAttribute('aria-pressed') !== 'true'
+    button.setAttribute('aria-pressed',on)
+    root.querySelector('output').textContent = on ? '68 of 76' : '89.47%'
+  }
+})
+</script>
+
+<template id="controls" data-name="Controls · rest, hover, press, focus and disabled" data-x="780" data-y="1064" data-w="660">
+  <style>
+    :host{background:linear-gradient(112deg,var(--taste-accent),var(--taste-light));display:grid;place-items:center;height:398px;font:500 14px/18px var(--taste-sans);color:var(--taste-ink)}
+    article{display:grid;gap:32px;justify-items:center}
+    nav,section,div{display:flex;align-items:center;gap:8px}
+    nav{padding:6px;border-radius:60px;background:#ffffff32}
+    button{font:inherit;color:inherit;height:44px;min-width:44px;background:transparent;border-radius:100px;border:1px solid transparent;cursor:pointer}
+    svg{display:block;margin:auto;width:20px;height:20px}
+    section button{background:#fff;padding:0 15px}
+    div button{font-size:20px;border-color:#ffffff70;color:white}
+    button:hover:not(:disabled),button.over{background:#ffffffa0;color:var(--taste-ink)}
+    button:active:not(:disabled),button.down,nav button[aria-pressed=true]{background:var(--taste-ink);color:white}
+    button:focus-visible,.focus{outline:2px solid #35608b;outline-offset:2px}
+    button:disabled{opacity:.44;cursor:default}
+  </style>
+  <article>
+    <nav aria-label="Preview navigation"></nav>
+    <section><button>Today</button><button class="over">This week</button><button class="down">This month</button><button class="focus">Quarter</button><button disabled>Year</button></section>
+    <div><button aria-label="Back">←</button><button class="over" aria-label="Next">→</button><button class="down" aria-label="Expand">↗</button><button class="focus" aria-label="Add">+</button><button disabled aria-label="Dismiss">×</button></div>
+  </article>
+</template>
+<script>
+taste.setup('controls',root=>{
+  const paths = {
+    Home:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+    History:'M3 6v5h5M4 10a8 8 0 1 1 1 7M12 7v5l3 2',
+    People:'M5 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M7 7a4 4 0 1 1 8 0a4 4 0 1 1-8 0M18 12q4 0 4 6',
+    Files:'M3 6h6l2 2h10v11H3z',
+    Calendar:'M4 6h16v14H4zM8 4v4M16 4v4M4 11h16'
+  }
+  const nav = root.querySelector('nav')
+  nav.innerHTML = Object.entries(paths).map(([name,path],i)=>'<button aria-label="'+name+'" aria-pressed="'+!i+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="'+path+'"/></svg></button>').join('')
+  nav.onclick = e=>{
+    const next = e.target.closest('button')
+    if(next) nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===next))
+  }
+})
+</script>
+
+<template id="application" data-name="Application · IDC shipment checkpoint" data-x="1500" data-y="1064" data-w="640">
+  <style>
+    :host{background:var(--taste-ground);display:grid;place-items:center;height:398px;color:var(--taste-ink);font:400 16px/22px var(--taste-sans)}
+    article{background:var(--taste-card);border-radius:var(--taste-radius);padding:32px;width:516px}
+    header,footer,.row{display:flex;align-items:center;justify-content:space-between}
+    header{font:500 20px/26px var(--taste-sans);letter-spacing:-.01em}
+    .tag,button{font:500 14px/18px var(--taste-sans);background:var(--taste-ground);border-radius:32px;padding:9px 16px}
+    .tag:before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:var(--taste-good)}
+    .row{margin:32px 0 12px;align-items:end}
+    small{display:block;color:#76818b;font-size:14px;line-height:20px}
+    strong{font:300 44px/48px var(--taste-sans);letter-spacing:-.025em}
+    .ticks{height:32px;background:linear-gradient(90deg,var(--taste-accent) 80%,var(--taste-line) 80%);mask:repeating-linear-gradient(90deg,#000 0 2px,transparent 2px 8px)}
+    footer{margin-top:24px}
+    button{background:var(--taste-ink);color:white;border:0;min-height:44px;padding:0 20px;cursor:pointer}
+    button:hover{background:#576376}button:active{background:#262e39}button:focus-visible{outline:3px solid #24588a;outline-offset:3px}
+  </style>
+  <article>
+    <header>Turbine seal kit <span class="tag">In transit</span></header>
+    <div class="row"><div><small>Estimated arrival</small><strong>Dec 18</strong></div><div>Shipment &amp; Delivery<small>Step 12 of 15</small></div></div>
+    <div class="ticks"></div>
+    <footer><div aria-live="polite"><small>Keta Bay Power</small>RFQ KB-26-078</div><button aria-pressed="false">View tracking ↗</button></footer>
+  </article>
+</template>
+<script>
+taste.setup("application",root=>{
+  const button=root.querySelector("button")
+  button.onclick=()=>{
+    const on = button.getAttribute('aria-pressed') !== 'true'
+    button.setAttribute('aria-pressed',on)
+    button.textContent=on ? 'View RFQ ↗' : 'View tracking ↗'
+    root.querySelector('footer div').innerHTML=on ? '<small>Shipped Dec 14</small>AWB-429842' : '<small>Keta Bay Power</small>RFQ KB-26-078'
+  }
+})
+</script>
+</body>
+</html>

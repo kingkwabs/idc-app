@@ -1,0 +1,288 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 250" fill="none" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><defs>
+  <linearGradient id="idcRot-glass" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#fff"/>
+    <stop offset="0.025" stop-color="#ffd7a1"/>
+    <stop offset="0.062" stop-color="#fff"/>
+    <stop offset="0.16" stop-color="#ffd693"/>
+    <stop offset="0.22" stop-color="#ff9d28"/>
+    <stop offset="0.235" stop-color="#fff6d8"/>
+    <stop offset="0.245" stop-color="#ffe9cd"/>
+    <stop offset="0.25" stop-color="#df7512"/>
+    <stop offset="0.295" stop-color="#ffac28"/>
+    <stop offset="0.37" stop-color="#ffc563"/>
+    <stop offset="0.39" stop-color="#fff9f0"/>
+    <stop offset="0.43" stop-color="#fff"/>
+    <stop offset="0.51" stop-color="#ffc45a"/>
+    <stop offset="0.57" stop-color="#ed750b"/>
+    <stop offset="0.64" stop-color="#ae5511"/>
+    <stop offset="0.68" stop-color="#ffe099"/>
+    <stop offset="0.7" stop-color="#fff6cb"/>
+    <stop offset="0.745" stop-color="#ff8413"/>
+    <stop offset="0.83" stop-color="#ac4813"/>
+    <stop offset="0.86" stop-color="#ffb44a"/>
+    <stop offset="0.895" stop-color="#803706"/>
+    <stop offset="0.935" stop-color="#ffa700"/>
+    <stop offset="0.963" stop-color="#ffd992"/>
+    <stop offset="0.98" stop-color="#fff6d4"/>
+    <stop offset="1" stop-color="#ee880b"/>
+  </linearGradient>
+  <linearGradient id="idcRot-interior" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#9f3806"/>
+    <stop offset="0.04" stop-color="#ff9113"/>
+    <stop offset="0.17" stop-color="#ffc356"/>
+    <stop offset="0.23" stop-color="#b34200"/>
+    <stop offset="0.29" stop-color="#ffaf44"/>
+    <stop offset="0.39" stop-color="#4a2311"/>
+    <stop offset="0.42" stop-color="#ffd8a6"/>
+    <stop offset="0.45" stop-color="#ff9026"/>
+    <stop offset="0.6" stop-color="#d57414"/>
+    <stop offset="0.78" stop-color="#ffe4a9"/>
+    <stop offset="0.83" stop-color="#fff"/>
+    <stop offset="0.9" stop-color="#ff8528"/>
+    <stop offset="0.96" stop-color="#ffce72"/>
+    <stop offset="1" stop-color="#ffc763"/>
+  </linearGradient>
+  <linearGradient id="idcRot-face" x1=".12" y1="0" x2=".95" y2="1">
+    <stop offset="0" stop-color="#fff"/>
+    <stop offset="0.09" stop-color="#ffe4b1"/>
+    <stop offset="0.27" stop-color="#fffdf6"/>
+    <stop offset="0.44" stop-color="#ffa72c"/>
+    <stop offset="0.49" stop-color="#ffd190"/>
+    <stop offset="0.58" stop-color="#fff"/>
+    <stop offset="0.71" stop-color="#ffedbd"/>
+    <stop offset="0.91" stop-color="#ffa010"/>
+    <stop offset="1" stop-color="#ffd9b8"/>
+  </linearGradient>
+  <linearGradient id="idcRot-trim" x1="0" y1=".26" x2="1" y2=".62">
+    <stop offset="0" stop-color="#fff"/>
+    <stop offset="0.18" stop-color="#fff"/>
+    <stop offset="0.32" stop-color="#ffa514"/>
+    <stop offset="0.49" stop-color="#fff"/>
+    <stop offset="0.54" stop-color="#fff8ed"/>
+    <stop offset="0.61" stop-color="#fff"/>
+    <stop offset="0.75" stop-color="#ff9911"/>
+    <stop offset="0.84" stop-color="#ffe397"/>
+    <stop offset="0.89" stop-color="#fff"/>
+    <stop offset="1" stop-color="#ffb024"/>
+  </linearGradient>
+  <linearGradient id="idcRot-fin" x1="0" y1=".7" x2=".84" y2=".22">
+    <stop offset="0" stop-color="#fff"/>
+    <stop offset="0.16" stop-color="#fffded"/>
+    <stop offset="0.29" stop-color="#ffcd7b"/>
+    <stop offset="0.48" stop-color="#ffa318"/>
+    <stop offset="0.54" stop-color="#fff4d0"/>
+    <stop offset="0.8" stop-color="#ffe0ac"/>
+    <stop offset="1" stop-color="#ed7000"/>
+  </linearGradient>
+  <linearGradient id="idcRot-polish" x1=".54" y1=".01" x2=".26" y2=".98">
+    <stop offset="0" stop-color="#ffd994" stop-opacity=".8"/>
+    <stop offset="0.13" stop-color="#fffcee" stop-opacity=".9"/>
+    <stop offset="0.24" stop-color="#ffa115" stop-opacity=".6"/>
+    <stop offset="0.32" stop-color="#ffac1b" stop-opacity=".55"/>
+    <stop offset="0.43" stop-color="#ffb629" stop-opacity=".03"/>
+    <stop offset="0.53" stop-color="#fff" stop-opacity=".6"/>
+    <stop offset="0.6" stop-color="#fff7dd" stop-opacity=".68"/>
+    <stop offset="0.64" stop-color="#fff" stop-opacity=".2"/>
+    <stop offset="0.7" stop-color="#ff9415" stop-opacity=".4"/>
+    <stop offset="0.94" stop-color="#9a4100" stop-opacity=".24"/>
+    <stop offset="1" stop-color="#fff" stop-opacity=".62"/>
+  </linearGradient>
+  <radialGradient id="idcRot-light">
+    <stop offset="0" stop-color="#fff"/>
+    <stop offset="0.04" stop-color="#fff9c5"/>
+    <stop offset="0.1" stop-color="#fff7c7" stop-opacity=".85"/>
+    <stop offset="0.25" stop-color="#ffb74e" stop-opacity=".42"/>
+    <stop offset="1" stop-color="#ff9723" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="idcRot-shadow">
+    <stop offset="0" stop-color="#1a0c04" stop-opacity=".72"/>
+    <stop offset="0.55" stop-color="#1a0c04" stop-opacity=".36"/>
+    <stop offset="1" stop-color="#271405" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="idcRot-haze">
+    <stop offset="0" stop-color="#ffa21b" stop-opacity=".35"/>
+    <stop offset="0.65" stop-color="#ffa225" stop-opacity=".18"/>
+    <stop offset="1" stop-color="#ffbb33" stop-opacity="0"/>
+  </radialGradient>
+  <g id="idcRot-shine">
+    <circle r="23" fill="url(#idcRot-light)"/>
+    <path d="M0 -8L.9 -.5 21 0 .9 .5 0 9 -.9 .5 -21 0 -.9 -.5Z" fill="#fff"/>
+  </g>
+  <g id="idcRot-vane">
+    <path d="M51 4Q74 -12 95 10L96 -3Q78 -19 50 -3Z" stroke="#753208" stroke-width="1.7" fill="url(#idcRot-fin)"/>
+    <path d="M50 -2Q78 -17 96 -2" stroke="#fff" stroke-width="2.4"/>
+  </g>
+  <g id="idcRot-quarter">
+    <use href="#idcRot-vane" transform="rotate(0)"/>
+    <use href="#idcRot-vane" transform="rotate(10)"/>
+    <use href="#idcRot-vane" transform="rotate(20)"/>
+    <use href="#idcRot-vane" transform="rotate(30)"/>
+    <use href="#idcRot-vane" transform="rotate(40)"/>
+    <use href="#idcRot-vane" transform="rotate(50)"/>
+    <use href="#idcRot-vane" transform="rotate(60)"/>
+    <use href="#idcRot-vane" transform="rotate(70)"/>
+    <use href="#idcRot-vane" transform="rotate(80)"/>
+  </g>
+  <g id="idcRot-fins">
+    <use href="#idcRot-quarter" transform="rotate(0)"/>
+    <use href="#idcRot-quarter" transform="rotate(90)"/>
+    <use href="#idcRot-quarter" transform="rotate(180)"/>
+    <use href="#idcRot-quarter" transform="rotate(270)"/>
+  </g>
+  <g id="idcRot-bolt">
+    <circle cy="-44" r="4.4" fill="url(#idcRot-interior)" stroke="#fff" stroke-width="1.4"/>
+    <circle cx="-1" cy="-44" r="2.2" fill="#84360a"/>
+  </g>
+  <g id="idcRot-bolts">
+    <use href="#idcRot-bolt" transform="rotate(0)"/>
+    <use href="#idcRot-bolt" transform="rotate(45)"/>
+    <use href="#idcRot-bolt" transform="rotate(90)"/>
+    <use href="#idcRot-bolt" transform="rotate(135)"/>
+    <use href="#idcRot-bolt" transform="rotate(180)"/>
+    <use href="#idcRot-bolt" transform="rotate(225)"/>
+    <use href="#idcRot-bolt" transform="rotate(270)"/>
+    <use href="#idcRot-bolt" transform="rotate(315)"/>
+  </g>
+  <filter id="idcRot-soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+<ellipse cx="155" cy="123" rx="153" ry="115" fill="url(#idcRot-haze)"/>
+<ellipse cx="181" cy="213" rx="172" ry="37" fill="url(#idcRot-shadow)"/>
+<ellipse cx="157" cy="213" rx="142" ry="19" fill="url(#idcRot-haze)"/>
+<g transform="translate(186 132) rotate(20) scale(.66 1)">
+  <!-- Vaned rotor and bearing -->
+  <g transform="translate(-99)">
+    <circle cx="-38" r="60.0" stroke="url(#idcRot-face)" stroke-width="70" opacity="0.28"/>
+    <circle cx="-38" r="95" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <circle cx="-38" r="25" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <path d="M-38 -95a95 95 0 0 0 0 190H0a95 95 0 0 1 0 -190Z" fill="url(#idcRot-glass)" stroke="url(#idcRot-trim)" stroke-width="1.5"/>
+    <path d="M-7 -95a95 95 0 0 0 0 190" stroke="#994000" stroke-width="3" opacity=".65"/>
+    <path d="M-9 -95a95 95 0 0 0 0 190" stroke="url(#idcRot-trim)" stroke-width="2" opacity=".85"/>
+    <path d="M-14 -95a95 95 0 0 0 0 190" stroke="#994000" stroke-width="3" opacity=".65"/>
+    <path d="M-16 -95a95 95 0 0 0 0 190" stroke="url(#idcRot-trim)" stroke-width="2" opacity=".85"/>
+    <path d="M-21 -95a95 95 0 0 0 0 190" stroke="#994000" stroke-width="3" opacity=".65"/>
+    <path d="M-23 -95a95 95 0 0 0 0 190" stroke="url(#idcRot-trim)" stroke-width="2" opacity=".85"/>
+    <path d="M-38 -25a25 25 0 0 1 0 50H0a25 25 0 0 0 0 -50Z" fill="url(#idcRot-interior)" stroke="url(#idcRot-trim)" stroke-width="1.5"/>
+    <circle r="60.0" stroke="url(#idcRot-face)" stroke-width="70" opacity="0.68"/>
+    <circle r="60.0" stroke="url(#idcRot-polish)" stroke-width="69"/>
+    <circle r="94" stroke="url(#idcRot-trim)" stroke-width="3"/>
+    <circle r="92" stroke="#ab4c08" stroke-width="1" opacity="0.7"/>
+    <circle r="25" stroke="#d57212" stroke-width="3"/>
+    <circle r="26" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <use href="#idcRot-fins"/>
+    <circle r="73" stroke="url(#idcRot-polish)" stroke-width="44" opacity="0.6"/>
+    <circle r="51" stroke="#fff" stroke-width="3"/>
+    <circle r="96" stroke="url(#idcRot-trim)" stroke-width="3"/>
+  </g>
+  <g transform="translate(-74)">
+    <path d="M-25 -52a52 52 0 0 0 0 104" stroke="#6a2703" stroke-width="11" opacity=".16" filter="url(#idcRot-soft)"/>
+    <circle cx="-25" r="37.5" stroke="url(#idcRot-face)" stroke-width="29" opacity="0.28"/>
+    <circle cx="-25" r="52" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <circle cx="-25" r="23" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <path d="M-25 -52a52 52 0 0 0 0 104H0a52 52 0 0 1 0 -104Z" fill="url(#idcRot-glass)" stroke="url(#idcRot-trim)" stroke-width="1.5"/>
+    <path d="M-25 -23a23 23 0 0 1 0 46H0a23 23 0 0 0 0 -46Z" fill="url(#idcRot-interior)" stroke="url(#idcRot-trim)" stroke-width="1.5"/>
+    <circle r="37.5" stroke="url(#idcRot-face)" stroke-width="29" opacity="0.68"/>
+    <circle r="37.5" stroke="url(#idcRot-polish)" stroke-width="28"/>
+    <circle r="51" stroke="url(#idcRot-trim)" stroke-width="3"/>
+    <circle r="49" stroke="#ab4c08" stroke-width="1" opacity="0.7"/>
+    <circle r="23" stroke="#d57212" stroke-width="3"/>
+    <circle r="24" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <use href="#idcRot-bolts"/>
+    <circle r="36" stroke="#dd7022" stroke-width="1.1"/>
+    <circle r="35" stroke="url(#idcRot-trim)" stroke-width="1.2"/>
+  </g>
+  <!-- Collar and seals -->
+  <g transform="translate(-22)">
+    <path d="M-30 -77a77 77 0 0 0 0 154" stroke="#6a2703" stroke-width="11" opacity=".16" filter="url(#idcRot-soft)"/>
+    <circle cx="-30" r="54.5" stroke="url(#idcRot-face)" stroke-width="45" opacity="0.28"/>
+    <circle cx="-30" r="77" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <circle cx="-30" r="32" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <path d="M-30 -77a77 77 0 0 0 0 154H0a77 77 0 0 1 0 -154Z" fill="url(#idcRot-glass)" stroke="url(#idcRot-trim)" stroke-width="1.5"/>
+    <path d="M-7 -77a77 77 0 0 0 0 154" stroke="#994000" stroke-width="3" opacity=".65"/>
+    <path d="M-9 -77a77 77 0 0 0 0 154" stroke="url(#idcRot-trim)" stroke-width="2" opacity=".85"/>
+    <path d="M-14 -77a77 77 0 0 0 0 154" stroke="#994000" stroke-width="3" opacity=".65"/>
+    <path d="M-16 -77a77 77 0 0 0 0 154" stroke="url(#idcRot-trim)" stroke-width="2" opacity=".85"/>
+    <path d="M-21 -77a77 77 0 0 0 0 154" stroke="#994000" stroke-width="3" opacity=".65"/>
+    <path d="M-23 -77a77 77 0 0 0 0 154" stroke="url(#idcRot-trim)" stroke-width="2" opacity=".85"/>
+    <path d="M-30 -32a32 32 0 0 1 0 64H0a32 32 0 0 0 0 -64Z" fill="url(#idcRot-interior)" stroke="url(#idcRot-trim)" stroke-width="1.5"/>
+    <circle r="54.5" stroke="url(#idcRot-face)" stroke-width="45" opacity="0.68"/>
+    <circle r="54.5" stroke="url(#idcRot-polish)" stroke-width="44"/>
+    <circle r="76" stroke="url(#idcRot-trim)" stroke-width="3"/>
+    <circle r="74" stroke="#ab4c08" stroke-width="1" opacity="0.7"/>
+    <circle r="32" stroke="#d57212" stroke-width="3"/>
+    <circle r="33" stroke="url(#idcRot-trim)" stroke-width="2"/>
+  </g>
+  <g transform="translate(6)">
+    <path d="M-26 -55a55 55 0 0 0 0 110" stroke="#6a2703" stroke-width="11" opacity=".16" filter="url(#idcRot-soft)"/>
+    <circle cx="-26" r="42.0" stroke="url(#idcRot-face)" stroke-width="26" opacity="0.28"/>
+    <circle cx="-26" r="55" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <circle cx="-26" r="29" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <path d="M-26 -55a55 55 0 0 0 0 110H0a55 55 0 0 1 0 -110Z" fill="url(#idcRot-glass)" stroke="url(#idcRot-trim)" stroke-width="1.5"/>
+    <path d="M-26 -29a29 29 0 0 1 0 58H0a29 29 0 0 0 0 -58Z" fill="url(#idcRot-interior)" stroke="url(#idcRot-trim)" stroke-width="1.5"/>
+    <circle r="42.0" stroke="url(#idcRot-face)" stroke-width="26" opacity="0.68"/>
+    <circle r="42.0" stroke="url(#idcRot-polish)" stroke-width="25"/>
+    <circle r="54" stroke="url(#idcRot-trim)" stroke-width="3"/>
+    <circle r="52" stroke="#ab4c08" stroke-width="1" opacity="0.7"/>
+    <circle r="29" stroke="#d57212" stroke-width="3"/>
+    <circle r="30" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <use href="#idcRot-bolts"/>
+    <circle r="36" stroke="#dd7022" stroke-width="1.1"/>
+    <circle r="35" stroke="url(#idcRot-trim)" stroke-width="1.2"/>
+  </g>
+  <g id="idcRot-seal" transform="translate(50)">
+    <path d="M-9 -63a63 63 0 0 0 0 126" stroke="#6a2703" stroke-width="11" opacity=".16" filter="url(#idcRot-soft)"/>
+    <circle cx="-9" r="48.5" stroke="url(#idcRot-face)" stroke-width="29" opacity="0.28"/>
+    <circle cx="-9" r="63" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <circle cx="-9" r="34" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <path d="M-9 -63a63 63 0 0 0 0 126H0a63 63 0 0 1 0 -126Z" fill="url(#idcRot-glass)" stroke="url(#idcRot-trim)" stroke-width="1.5"/>
+    <path d="M-9 -34a34 34 0 0 1 0 68H0a34 34 0 0 0 0 -68Z" fill="url(#idcRot-interior)" stroke="url(#idcRot-trim)" stroke-width="1.5"/>
+    <circle r="48.5" stroke="url(#idcRot-face)" stroke-width="29" opacity="0.68"/>
+    <circle r="48.5" stroke="url(#idcRot-polish)" stroke-width="28"/>
+    <circle r="62" stroke="url(#idcRot-trim)" stroke-width="3"/>
+    <circle r="60" stroke="#ab4c08" stroke-width="1" opacity="0.7"/>
+    <circle r="34" stroke="#d57212" stroke-width="3"/>
+    <circle r="35" stroke="url(#idcRot-trim)" stroke-width="2"/>
+  </g>
+  <use href="#idcRot-seal" x="33"/>
+  <!-- Bolted flange and inner lip -->
+  <g transform="translate(143)">
+    <path d="M-38 -55a55 55 0 0 0 0 110" stroke="#6a2703" stroke-width="11" opacity=".16" filter="url(#idcRot-soft)"/>
+    <circle cx="-38" r="41.0" stroke="url(#idcRot-face)" stroke-width="28" opacity="0.28"/>
+    <circle cx="-38" r="55" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <circle cx="-38" r="27" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <path d="M-38 -55a55 55 0 0 0 0 110H0a55 55 0 0 1 0 -110Z" fill="url(#idcRot-glass)" stroke="url(#idcRot-trim)" stroke-width="1.5"/>
+    <path d="M-7 -55a55 55 0 0 0 0 110" stroke="#994000" stroke-width="3" opacity=".65"/>
+    <path d="M-9 -55a55 55 0 0 0 0 110" stroke="url(#idcRot-trim)" stroke-width="2" opacity=".85"/>
+    <path d="M-14 -55a55 55 0 0 0 0 110" stroke="#994000" stroke-width="3" opacity=".65"/>
+    <path d="M-16 -55a55 55 0 0 0 0 110" stroke="url(#idcRot-trim)" stroke-width="2" opacity=".85"/>
+    <path d="M-21 -55a55 55 0 0 0 0 110" stroke="#994000" stroke-width="3" opacity=".65"/>
+    <path d="M-23 -55a55 55 0 0 0 0 110" stroke="url(#idcRot-trim)" stroke-width="2" opacity=".85"/>
+    <circle r="27" fill="#401b01" opacity=".85"/>
+    <path d="M-38 -27a27 27 0 0 1 0 54H0a27 27 0 0 0 0 -54Z" fill="url(#idcRot-interior)" stroke="url(#idcRot-trim)" stroke-width="1.5"/>
+    <circle r="41.0" stroke="url(#idcRot-face)" stroke-width="28" opacity="0.68"/>
+    <circle r="41.0" stroke="url(#idcRot-polish)" stroke-width="27"/>
+    <circle r="54" stroke="url(#idcRot-trim)" stroke-width="3"/>
+    <circle r="52" stroke="#ab4c08" stroke-width="1" opacity="0.7"/>
+    <circle r="27" stroke="#d57212" stroke-width="3"/>
+    <circle r="28" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <use href="#idcRot-bolts"/>
+    <circle r="36" stroke="#dd7022" stroke-width="1.1"/>
+    <circle r="35" stroke="url(#idcRot-trim)" stroke-width="1.2"/>
+  </g>
+  <g transform="translate(153)">
+    <path d="M-10 -35a35 35 0 0 0 0 70" stroke="#6a2703" stroke-width="11" opacity=".16" filter="url(#idcRot-soft)"/>
+    <circle cx="-10" r="30.5" stroke="url(#idcRot-face)" stroke-width="9" opacity="0.28"/>
+    <circle cx="-10" r="35" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <circle cx="-10" r="26" stroke="url(#idcRot-trim)" stroke-width="2"/>
+    <path d="M-10 -35a35 35 0 0 0 0 70H0a35 35 0 0 1 0 -70Z" fill="url(#idcRot-glass)" stroke="url(#idcRot-trim)" stroke-width="1.5"/>
+    <path d="M-10 -26a26 26 0 0 1 0 52H0a26 26 0 0 0 0 -52Z" fill="url(#idcRot-interior)" stroke="url(#idcRot-trim)" stroke-width="1.5"/>
+    <circle r="30.5" stroke="url(#idcRot-face)" stroke-width="9" opacity="0.68"/>
+    <circle r="30.5" stroke="url(#idcRot-polish)" stroke-width="8"/>
+    <circle r="34" stroke="url(#idcRot-trim)" stroke-width="3"/>
+    <circle r="32" stroke="#ab4c08" stroke-width="1" opacity="0.7"/>
+    <circle r="26" stroke="#d57212" stroke-width="3"/>
+    <circle r="27" stroke="url(#idcRot-trim)" stroke-width="2"/>
+  </g>
+</g>
+<use href="#idcRot-shine" transform="translate(100 39)"/>
+<use href="#idcRot-shine" transform="translate(260 133) scale(.66)"/>
+</svg>

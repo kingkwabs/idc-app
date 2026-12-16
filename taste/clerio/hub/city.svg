@@ -1,0 +1,422 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 180" fill="none" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="idcCity-west" x1="0" y1="0.12" x2="1" y2="0.32">
+      <stop offset="0" stop-color="#ffe4b5"/>
+      <stop offset=".08" stop-color="#fffef5"/>
+      <stop offset=".13" stop-color="#fffefa"/>
+      <stop offset=".33" stop-color="#ffdab0"/>
+      <stop offset=".5" stop-color="#eab274"/>
+      <stop offset=".59" stop-color="#d8995b"/>
+      <stop offset=".78" stop-color="#f8bc68"/>
+      <stop offset=".88" stop-color="#ffe2ae"/>
+      <stop offset=".96" stop-color="#ffffee"/>
+      <stop offset="1" stop-color="#ffdeab"/>
+    </linearGradient>
+    <linearGradient id="idcCity-east" x1="0" y1="0.13" x2="1" y2="0.21">
+      <stop offset="0" stop-color="#fffced"/>
+      <stop offset=".067" stop-color="#ffb957"/>
+      <stop offset=".11" stop-color="#ff922f"/>
+      <stop offset=".29" stop-color="#ff800c"/>
+      <stop offset=".47" stop-color="#ce5405"/>
+      <stop offset=".59" stop-color="#e56e04"/>
+      <stop offset=".79" stop-color="#ff9930"/>
+      <stop offset=".9" stop-color="#ffc562"/>
+      <stop offset=".98" stop-color="#fff2cc"/>
+      <stop offset="1" stop-color="#ffa536"/>
+    </linearGradient>
+    <linearGradient id="idcCity-milk" x1="0" y1="0" x2="0.89" y2="0.66">
+      <stop offset="0" stop-color="#e8b167"/>
+      <stop offset=".03" stop-color="#fff"/>
+      <stop offset=".12" stop-color="#fffbf5"/>
+      <stop offset=".22" stop-color="#ffefdb"/>
+      <stop offset=".33" stop-color="#e7c19b"/>
+      <stop offset=".48" stop-color="#ffebd5"/>
+      <stop offset=".82" stop-color="#fff"/>
+      <stop offset=".94" stop-color="#ffd39c"/>
+      <stop offset="1" stop-color="#f7bf7f"/>
+    </linearGradient>
+    <linearGradient id="idcCity-honey" x1="0" y1="0" x2="1" y2="0.33">
+      <stop offset="0" stop-color="#ea810c"/>
+      <stop offset=".14" stop-color="#ffbe51"/>
+      <stop offset=".3" stop-color="#ffd88f"/>
+      <stop offset=".45" stop-color="#f4a64d"/>
+      <stop offset=".62" stop-color="#da730c"/>
+      <stop offset=".85" stop-color="#f4bc66"/>
+      <stop offset=".92" stop-color="#ffe2ad"/>
+      <stop offset="1" stop-color="#ffead7"/>
+    </linearGradient>
+    <linearGradient id="idcCity-glass" x1="0.4" y1="0" x2="0.7" y2="1">
+      <stop offset=".01" stop-color="#ffead3" stop-opacity=".2"/>
+      <stop offset=".16" stop-color="#ffa343" stop-opacity=".35"/>
+      <stop offset=".46" stop-color="#bf5f14" stop-opacity=".3"/>
+      <stop offset=".9" stop-color="#a55117" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#fffaff" stop-opacity=".8"/>
+    </linearGradient>
+    <linearGradient id="idcCity-cap" x1="0" y1="0.15" x2="0.95" y2="0.88">
+      <stop offset="0" stop-color="#fffdf8"/>
+      <stop offset=".28" stop-color="#fff"/>
+      <stop offset=".48" stop-color="#ffeaaf"/>
+      <stop offset=".74" stop-color="#ffd583"/>
+      <stop offset="1" stop-color="#ffad30"/>
+    </linearGradient>
+    <linearGradient id="idcCity-steel" x1="0" y1="0" x2="1" y2="0.1">
+      <stop offset="0" stop-color="#ff920e"/>
+      <stop offset=".03" stop-color="#fffbf0"/>
+      <stop offset=".12" stop-color="#fff"/>
+      <stop offset=".24" stop-color="#eabb76"/>
+      <stop offset=".36" stop-color="#ffffef"/>
+      <stop offset=".52" stop-color="#fdc67b"/>
+      <stop offset=".73" stop-color="#f9931e"/>
+      <stop offset=".86" stop-color="#ffc366"/>
+      <stop offset=".95" stop-color="#fff8c1"/>
+      <stop offset="1" stop-color="#f99107"/>
+    </linearGradient>
+    <linearGradient id="idcCity-plinth" x1="0" y1="0.3" x2="1" y2="0.6">
+      <stop offset="0" stop-color="#fcdfbf" stop-opacity="0"/>
+      <stop offset=".23" stop-color="#f2bb81" stop-opacity=".7"/>
+      <stop offset=".44" stop-color="#fff8e4" stop-opacity=".9"/>
+      <stop offset=".63" stop-color="#f5b974" stop-opacity=".97"/>
+      <stop offset=".78" stop-color="#fcad4d" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#f08829" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="idcCity-edge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffe6b6" stop-opacity="0"/>
+      <stop offset=".16" stop-color="#f7940a" stop-opacity=".72"/>
+      <stop offset=".26" stop-color="#feebc6" stop-opacity=".72"/>
+      <stop offset=".35" stop-color="#ffffff" stop-opacity=".97"/>
+      <stop offset=".47" stop-color="#ffb152" stop-opacity=".84"/>
+      <stop offset=".64" stop-color="#f98418" stop-opacity=".99"/>
+      <stop offset=".84" stop-color="#ffffff" stop-opacity=".99"/>
+      <stop offset="1" stop-color="#fb920c" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="idcCity-pane" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0" stop-color="#fdb04e" stop-opacity="0"/>
+      <stop offset=".47" stop-color="#ffa731" stop-opacity=".01"/>
+      <stop offset=".48" stop-color="#ffd28c" stop-opacity=".59"/>
+      <stop offset=".86" stop-color="#fff9ef" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#fffef4" stop-opacity=".84"/>
+    </linearGradient>
+    <linearGradient id="idcCity-canopy" x1="0" y1="0.1" x2="1" y2="0.43">
+      <stop offset="0" stop-color="#ffdf96"/>
+      <stop offset=".14" stop-color="#fffff0"/>
+      <stop offset=".45" stop-color="#fbcb6a"/>
+      <stop offset=".54" stop-color="#f59c2d"/>
+      <stop offset=".92" stop-color="#b95409"/>
+      <stop offset="1" stop-color="#e57100"/>
+    </linearGradient>
+    <radialGradient id="idcCity-halo">
+      <stop stop-color="#ff9026" stop-opacity=".53"/>
+      <stop offset="1" stop-color="#ff9632" stop-opacity="0"/>
+    </radialGradient>
+    <g id="idcCity-tree">
+      <ellipse cy=".4" cx="4" rx="7" ry="1.6" fill="#a24a1c" opacity=".46"/>
+      <path d="M0 0v-10" stroke="#fffbcd" stroke-width="1.6"/>
+      <path d="M0-23C-6-16-8-6 0-5C8-6 6-17 0-23Z" fill="url(#idcCity-canopy)" stroke="#ffefcc" stroke-width=".72"/>
+      <path d="M0-23C-4-15-3-7 0-5" stroke="#fffdf3" stroke-width=".8"/>
+    </g>
+  </defs>
+  <ellipse cx="170" cy="126" rx="170" ry="54" fill="url(#idcCity-halo)"/>
+  <ellipse cx="170" cy="134" rx="146" ry="39" stroke="url(#idcCity-edge)" opacity=".63"/>
+  <ellipse cx="170" cy="130" rx="137" ry="36.5" fill="url(#idcCity-plinth)" stroke="url(#idcCity-edge)" stroke-width="1.25"/>
+  <path d="M33 130a137 36.5 0 0 0 274 0v4a137 36.5 0 0 1-274 0Z" fill="url(#idcCity-edge)" opacity=".8"/>
+  <ellipse cx="170" cy="130" rx="122" ry="31" stroke="url(#idcCity-edge)" stroke-width="1.2"/>
+  <path d="M54 123L157 161 265 121M104 107L225 155M78 147L177 111M205 118L265 141" stroke="white" stroke-width="2.4" opacity=".84"/>
+  <path d="M66 137L117 118 203 103 253 125 218 144 121 150Z" fill="url(#idcCity-glass)"/>
+  <g transform="translate(104 54.25)">
+    <g transform="matrix(1 0.375 0 1 0 0)">
+      <rect width="22" height="57" fill="url(#idcCity-milk)" stroke="#ffeed0" stroke-width=".7"/>
+      <rect width="22" height="57" fill="url(#idcCity-pane)" opacity="0.72"/>
+      <path d="M0 3.36h19M19 9.36h0M13 21.36h6M10 27.36h9M4 39.36h15M1 45.36h18" stroke-width="3.72" stroke="#e7ae63" opacity=".22"/>
+      <path d="M0.00 0V57M5.50 0V57M11.00 0V57M16.50 0V57M22.00 0V57" stroke="white" stroke-width=".57" opacity=".82"/>
+      <path d="M0 6.00h22M0 12.00h22M0 18.00h22M0 24.00h22M0 30.00h22M0 36.00h22M0 42.00h22M0 48.00h22M0 54.00h22" stroke="#dca668" stroke-width="1.5" opacity=".77"/>
+      <path d="M0 6.00h22M0 12.00h22M0 18.00h22M0 24.00h22M0 30.00h22M0 36.00h22M0 42.00h22M0 48.00h22M0 54.00h22" transform="translate(0 .65)" stroke="#fff6de" stroke-width=".7" opacity=".93"/>
+      <path d="M0 0H22V21L0 36Z" fill="white" opacity="0.25"/>
+      <path d="M0 38.76L22 23.37v5L0 43.76Z" fill="white" opacity=".25"/>
+      <path d="M0 15.39L11 0H17.38L0 27.36ZM0 31.35L18.92 0H20.46L0 33.63Z" fill="white" opacity="0.55"/>
+      <path d="M0 52.44 L22 15.96V23.37L0 57Z" fill="white" opacity=".19"/>
+      <path d="M0 51h22" stroke="#cc8443" stroke-width="2" opacity=".45"/>
+      <path d="M20.5 2V57M1.2 0V57" stroke="#fffcde" stroke-width=".8" opacity=".68"/>
+      <path d="M0 0V57H22V0" stroke="#fff9e9" stroke-width="1.4"/>
+      <path d="M0 2H22M0 55H22" stroke="url(#idcCity-steel)" stroke-width="2.5"/>
+    </g>
+    <g transform="matrix(1 -0.375 0 1 22 8.25)">
+      <rect width="22" height="57" fill="url(#idcCity-honey)" stroke="#ffeed0" stroke-width=".7"/>
+      <rect width="22" height="57" fill="url(#idcCity-pane)" opacity="0.33"/>
+      <path d="M0 3.36h19M19 9.36h0M13 21.36h6M10 27.36h9M4 39.36h15M1 45.36h18" stroke-width="3.72" stroke="#b2510d" opacity=".22"/>
+      <path d="M0.00 0V57M5.50 0V57M11.00 0V57M16.50 0V57M22.00 0V57" stroke="#fff0bd" stroke-width=".57" opacity=".82"/>
+      <path d="M0 6.00h22M0 12.00h22M0 18.00h22M0 24.00h22M0 30.00h22M0 36.00h22M0 42.00h22M0 48.00h22M0 54.00h22" stroke="#b95503" stroke-width="1.5" opacity=".77"/>
+      <path d="M0 6.00h22M0 12.00h22M0 18.00h22M0 24.00h22M0 30.00h22M0 36.00h22M0 42.00h22M0 48.00h22M0 54.00h22" transform="translate(0 .65)" stroke="#fff6de" stroke-width=".7" opacity=".93"/>
+      <path d="M0 0H22V21L0 36Z" fill="white" opacity="0.11"/>
+      <path d="M0 38.76L22 23.37v5L0 43.76Z" fill="white" opacity=".25"/>
+      <path d="M0 15.39L11 0H17.38L0 27.36ZM0 31.35L18.92 0H20.46L0 33.63Z" fill="white" opacity="0.24"/>
+      <path d="M0 52.44 L22 15.96V23.37L0 57Z" fill="white" opacity=".19"/>
+      <path d="M0 51h22" stroke="#a64500" stroke-width="2" opacity=".45"/>
+      <path d="M20.5 2V57M1.2 0V57" stroke="#fffcde" stroke-width=".8" opacity=".68"/>
+      <path d="M0 0V57H22V0" stroke="#fff9e9" stroke-width="1.4"/>
+      <path d="M0 2H22M0 55H22" stroke="url(#idcCity-steel)" stroke-width="2.5"/>
+    </g>
+    <path d="M0 0L22 -8.25l22 8.25l-22 8.25Z" fill="url(#idcCity-cap)" stroke="#fffefa" stroke-width="1.5"/>
+    <path d="M4 0L22 -6.65l18 6.65l-18 6.65Z" stroke="#fac885" stroke-width=".6"/>
+    <path d="M0 0l22 8.25l22 -8.25M22 8.25v57" stroke="#fff" stroke-width="1.7"/>
+
+  </g>
+  <g transform="translate(175 81.5)">
+    <g transform="matrix(1 0.375 0 1 0 0)">
+      <rect width="36" height="37" fill="url(#idcCity-west)" stroke="#ffeed0" stroke-width=".7"/>
+      <rect width="36" height="37" fill="url(#idcCity-pane)" opacity="0.72"/>
+      <path d="M0 3.36h33M19 9.36h14M13 21.36h20M10 27.36h23" stroke-width="3.72" stroke="#e7ae63" opacity=".22"/>
+      <path d="M0.00 0V37M7.20 0V37M14.40 0V37M21.60 0V37M28.80 0V37M36.00 0V37" stroke="white" stroke-width=".57" opacity=".82"/>
+      <path d="M0 6.00h36M0 12.00h36M0 18.00h36M0 24.00h36M0 30.00h36" stroke="#dca668" stroke-width="1.5" opacity=".77"/>
+      <path d="M0 6.00h36M0 12.00h36M0 18.00h36M0 24.00h36M0 30.00h36" transform="translate(0 .65)" stroke="#fff6de" stroke-width=".7" opacity=".93"/>
+      <path d="M0 0H36V13L0 23Z" fill="white" opacity="0.25"/>
+      <path d="M0 25.16L36 15.17v5L0 30.16Z" fill="white" opacity=".25"/>
+      <path d="M0 9.99L18 0H28.44L0 17.76ZM0 20.35L30.96 0H33.48L0 21.83Z" fill="white" opacity="0.55"/>
+      <path d="M0 34.04 L36 10.36V15.17L0 37Z" fill="white" opacity=".19"/>
+      <path d="M0 31h36" stroke="#cc8443" stroke-width="2" opacity=".45"/>
+      <path d="M34.5 2V37M1.2 0V37" stroke="#fffcde" stroke-width=".8" opacity=".68"/>
+      <path d="M0 0V37H36V0" stroke="#fff9e9" stroke-width="1.4"/>
+      <path d="M0 2H36M0 35H36" stroke="url(#idcCity-steel)" stroke-width="2.5"/>
+    </g>
+    <g transform="matrix(1 -0.375 0 1 36 13.5)">
+      <rect width="36" height="37" fill="url(#idcCity-honey)" stroke="#ffeed0" stroke-width=".7"/>
+      <rect width="36" height="37" fill="url(#idcCity-pane)" opacity="0.33"/>
+      <path d="M0 3.36h33M19 9.36h14M13 21.36h20M10 27.36h23" stroke-width="3.72" stroke="#b2510d" opacity=".22"/>
+      <path d="M0.00 0V37M7.20 0V37M14.40 0V37M21.60 0V37M28.80 0V37M36.00 0V37" stroke="#fff0bd" stroke-width=".57" opacity=".82"/>
+      <path d="M0 6.00h36M0 12.00h36M0 18.00h36M0 24.00h36M0 30.00h36" stroke="#b95503" stroke-width="1.5" opacity=".77"/>
+      <path d="M0 6.00h36M0 12.00h36M0 18.00h36M0 24.00h36M0 30.00h36" transform="translate(0 .65)" stroke="#fff6de" stroke-width=".7" opacity=".93"/>
+      <path d="M0 0H36V13L0 23Z" fill="white" opacity="0.11"/>
+      <path d="M0 25.16L36 15.17v5L0 30.16Z" fill="white" opacity=".25"/>
+      <path d="M0 9.99L18 0H28.44L0 17.76ZM0 20.35L30.96 0H33.48L0 21.83Z" fill="white" opacity="0.24"/>
+      <path d="M0 34.04 L36 10.36V15.17L0 37Z" fill="white" opacity=".19"/>
+      <path d="M0 31h36" stroke="#a64500" stroke-width="2" opacity=".45"/>
+      <path d="M34.5 2V37M1.2 0V37" stroke="#fffcde" stroke-width=".8" opacity=".68"/>
+      <path d="M0 0V37H36V0" stroke="#fff9e9" stroke-width="1.4"/>
+      <path d="M0 2H36M0 35H36" stroke="url(#idcCity-steel)" stroke-width="2.5"/>
+    </g>
+    <path d="M0 0L36 -13.5l36 13.5l-36 13.5Z" fill="url(#idcCity-cap)" stroke="#fffefa" stroke-width="1.5"/>
+    <path d="M4 0L36 -11.9l32 11.9l-32 11.9Z" stroke="#fac885" stroke-width=".6"/>
+    <path d="M0 0l36 13.5l36 -13.5M36 13.5v37" stroke="#fff" stroke-width="1.7"/>
+    <g transform="translate(36 -1) scale(1.2)">
+      <path d="M-15 -5v5L0 5.7V0Z" fill="url(#idcCity-west)" stroke="white"/>
+      <path d="M15 -5v5L0 5.7V0Z" fill="url(#idcCity-east)" stroke="white"/>
+      <path d="M-15 -5L0 -10.6L15 -5L0 .6Z" fill="url(#idcCity-milk)" stroke="white"/>
+      <path d="M-8 -5l8 -3l7 2.7L0 -2Z" fill="url(#idcCity-cap)" stroke="white"/>
+    </g>
+  </g>
+  <g transform="translate(130 31.25)">
+    <g transform="matrix(1 0.375 0 1 0 0)">
+      <rect width="38" height="91" fill="url(#idcCity-west)" stroke="#ffeed0" stroke-width=".7"/>
+      <rect width="38" height="91" fill="url(#idcCity-pane)" opacity="0.72"/>
+      <path d="M0 3.92h35M19 10.92h16M13 24.92h22M10 31.92h25M4 45.92h31M1 52.92h34M17 66.92h18M14 73.92h21" stroke-width="4.34" stroke="#e7ae63" opacity=".22"/>
+      <path d="M0.00 0V91M5.43 0V91M10.86 0V91M16.29 0V91M21.71 0V91M27.14 0V91M32.57 0V91M38.00 0V91" stroke="white" stroke-width=".57" opacity=".82"/>
+      <path d="M0 7.00h38M0 14.00h38M0 21.00h38M0 28.00h38M0 35.00h38M0 42.00h38M0 49.00h38M0 56.00h38M0 63.00h38M0 70.00h38M0 77.00h38M0 84.00h38" stroke="#dca668" stroke-width="1.5" opacity=".77"/>
+      <path d="M0 7.00h38M0 14.00h38M0 21.00h38M0 28.00h38M0 35.00h38M0 42.00h38M0 49.00h38M0 56.00h38M0 63.00h38M0 70.00h38M0 77.00h38M0 84.00h38" transform="translate(0 .65)" stroke="#fff6de" stroke-width=".7" opacity=".93"/>
+      <path d="M0 0H38V33L0 57Z" fill="white" opacity="0.25"/>
+      <path d="M0 61.88L38 37.31v5L0 66.88Z" fill="white" opacity=".25"/>
+      <path d="M0 24.57L19 0H30.02L0 43.68ZM0 50.05L32.68 0H35.34L0 53.69Z" fill="white" opacity="0.55"/>
+      <path d="M0 83.72 L38 25.48V37.31L0 91Z" fill="white" opacity=".19"/>
+      <path d="M0 85h38" stroke="#cc8443" stroke-width="2" opacity=".45"/>
+      <path d="M36.5 2V91M1.2 0V91" stroke="#fffcde" stroke-width=".8" opacity=".68"/>
+      <path d="M0 0V91H38V0" stroke="#fff9e9" stroke-width="1.4"/>
+      <path d="M0 2H38M0 89H38" stroke="url(#idcCity-steel)" stroke-width="2.5"/>
+    </g>
+    <g transform="matrix(1 -0.375 0 1 38 14.25)">
+      <rect width="38" height="91" fill="url(#idcCity-east)" stroke="#ffeed0" stroke-width=".7"/>
+      <rect width="38" height="91" fill="url(#idcCity-pane)" opacity="0.33"/>
+      <path d="M0 3.92h35M19 10.92h16M13 24.92h22M10 31.92h25M4 45.92h31M1 52.92h34M17 66.92h18M14 73.92h21" stroke-width="4.34" stroke="#b2510d" opacity=".22"/>
+      <path d="M0.00 0V91M5.43 0V91M10.86 0V91M16.29 0V91M21.71 0V91M27.14 0V91M32.57 0V91M38.00 0V91" stroke="#fff0bd" stroke-width=".57" opacity=".82"/>
+      <path d="M0 7.00h38M0 14.00h38M0 21.00h38M0 28.00h38M0 35.00h38M0 42.00h38M0 49.00h38M0 56.00h38M0 63.00h38M0 70.00h38M0 77.00h38M0 84.00h38" stroke="#b95503" stroke-width="1.5" opacity=".77"/>
+      <path d="M0 7.00h38M0 14.00h38M0 21.00h38M0 28.00h38M0 35.00h38M0 42.00h38M0 49.00h38M0 56.00h38M0 63.00h38M0 70.00h38M0 77.00h38M0 84.00h38" transform="translate(0 .65)" stroke="#fff6de" stroke-width=".7" opacity=".93"/>
+      <path d="M0 0H38V33L0 57Z" fill="white" opacity="0.11"/>
+      <path d="M0 61.88L38 37.31v5L0 66.88Z" fill="white" opacity=".25"/>
+      <path d="M0 24.57L19 0H30.02L0 43.68ZM0 50.05L32.68 0H35.34L0 53.69Z" fill="white" opacity="0.24"/>
+      <path d="M0 83.72 L38 25.48V37.31L0 91Z" fill="white" opacity=".19"/>
+      <path d="M0 85h38" stroke="#a64500" stroke-width="2" opacity=".45"/>
+      <path d="M36.5 2V91M1.2 0V91" stroke="#fffcde" stroke-width=".8" opacity=".68"/>
+      <path d="M0 0V91H38V0" stroke="#fff9e9" stroke-width="1.4"/>
+      <path d="M0 2H38M0 89H38" stroke="url(#idcCity-steel)" stroke-width="2.5"/>
+    </g>
+    <path d="M0 0L38 -14.25l38 14.25l-38 14.25Z" fill="url(#idcCity-cap)" stroke="#fffefa" stroke-width="1.5"/>
+    <path d="M4 0L38 -12.65l34 12.65l-34 12.65Z" stroke="#fac885" stroke-width=".6"/>
+    <path d="M0 0l38 14.25l38 -14.25M38 14.25v91" stroke="#fff" stroke-width="1.7"/>
+    <g transform="translate(38 -1) scale(1.26667)">
+      <path d="M-15 -5v5L0 5.7V0Z" fill="url(#idcCity-west)" stroke="white"/>
+      <path d="M15 -5v5L0 5.7V0Z" fill="url(#idcCity-east)" stroke="white"/>
+      <path d="M-15 -5L0 -10.6L15 -5L0 .6Z" fill="url(#idcCity-milk)" stroke="white"/>
+      <path d="M-8 -5l8 -3l7 2.7L0 -2Z" fill="url(#idcCity-cap)" stroke="white"/>
+    </g>
+  </g>
+  <path d="M162 23V5M175 23V13" stroke="#f7b36c" stroke-width="1.5"/>
+  <path d="M161.5 23V4M174.5 23V13" stroke="#fff9ea" stroke-width=".94"/>
+  <circle cx="162" cy="4" r="1.4" fill="#fff4df"/>
+  <g transform="translate(73 75.5)">
+    <g transform="matrix(1 0.375 0 1 0 0)">
+      <rect width="28" height="53" fill="url(#idcCity-milk)" stroke="#ffeed0" stroke-width=".7"/>
+      <rect width="28" height="53" fill="url(#idcCity-pane)" opacity="0.72"/>
+      <path d="M0 3.64h25M19 10.14h6M13 23.14h12M10 29.64h15M4 42.64h21" stroke-width="4.03" stroke="#e7ae63" opacity=".22"/>
+      <path d="M0.00 0V53M5.60 0V53M11.20 0V53M16.80 0V53M22.40 0V53M28.00 0V53" stroke="white" stroke-width=".57" opacity=".82"/>
+      <path d="M0 6.50h28M0 13.00h28M0 19.50h28M0 26.00h28M0 32.50h28M0 39.00h28M0 45.50h28" stroke="#dca668" stroke-width="1.5" opacity=".77"/>
+      <path d="M0 6.50h28M0 13.00h28M0 19.50h28M0 26.00h28M0 32.50h28M0 39.00h28M0 45.50h28" transform="translate(0 .65)" stroke="#fff6de" stroke-width=".7" opacity=".93"/>
+      <path d="M0 0H28V19L0 33Z" fill="white" opacity="0.25"/>
+      <path d="M0 36.04L28 21.73v5L0 41.04Z" fill="white" opacity=".25"/>
+      <path d="M0 14.31L14 0H22.12L0 25.44ZM0 29.15L24.08 0H26.04L0 31.27Z" fill="white" opacity="0.55"/>
+      <path d="M0 48.76 L28 14.84V21.73L0 53Z" fill="white" opacity=".19"/>
+      <path d="M0 47h28" stroke="#cc8443" stroke-width="2" opacity=".45"/>
+      <path d="M26.5 2V53M1.2 0V53" stroke="#fffcde" stroke-width=".8" opacity=".68"/>
+      <path d="M0 0V53H28V0" stroke="#fff9e9" stroke-width="1.4"/>
+      <path d="M0 2H28M0 51H28" stroke="url(#idcCity-steel)" stroke-width="2.5"/>
+    </g>
+    <g transform="matrix(1 -0.375 0 1 28 10.5)">
+      <rect width="28" height="53" fill="url(#idcCity-honey)" stroke="#ffeed0" stroke-width=".7"/>
+      <rect width="28" height="53" fill="url(#idcCity-pane)" opacity="0.33"/>
+      <path d="M0 3.64h25M19 10.14h6M13 23.14h12M10 29.64h15M4 42.64h21" stroke-width="4.03" stroke="#b2510d" opacity=".22"/>
+      <path d="M0.00 0V53M5.60 0V53M11.20 0V53M16.80 0V53M22.40 0V53M28.00 0V53" stroke="#fff0bd" stroke-width=".57" opacity=".82"/>
+      <path d="M0 6.50h28M0 13.00h28M0 19.50h28M0 26.00h28M0 32.50h28M0 39.00h28M0 45.50h28" stroke="#b95503" stroke-width="1.5" opacity=".77"/>
+      <path d="M0 6.50h28M0 13.00h28M0 19.50h28M0 26.00h28M0 32.50h28M0 39.00h28M0 45.50h28" transform="translate(0 .65)" stroke="#fff6de" stroke-width=".7" opacity=".93"/>
+      <path d="M0 0H28V19L0 33Z" fill="white" opacity="0.11"/>
+      <path d="M0 36.04L28 21.73v5L0 41.04Z" fill="white" opacity=".25"/>
+      <path d="M0 14.31L14 0H22.12L0 25.44ZM0 29.15L24.08 0H26.04L0 31.27Z" fill="white" opacity="0.24"/>
+      <path d="M0 48.76 L28 14.84V21.73L0 53Z" fill="white" opacity=".19"/>
+      <path d="M0 47h28" stroke="#a64500" stroke-width="2" opacity=".45"/>
+      <path d="M26.5 2V53M1.2 0V53" stroke="#fffcde" stroke-width=".8" opacity=".68"/>
+      <path d="M0 0V53H28V0" stroke="#fff9e9" stroke-width="1.4"/>
+      <path d="M0 2H28M0 51H28" stroke="url(#idcCity-steel)" stroke-width="2.5"/>
+    </g>
+    <path d="M0 0L28 -10.5l28 10.5l-28 10.5Z" fill="url(#idcCity-cap)" stroke="#fffefa" stroke-width="1.5"/>
+    <path d="M4 0L28 -8.9l24 8.9l-24 8.9Z" stroke="#fac885" stroke-width=".6"/>
+    <path d="M0 0l28 10.5l28 -10.5M28 10.5v53" stroke="#fff" stroke-width="1.7"/>
+    <g transform="translate(28 -1) scale(0.93333)">
+      <path d="M-15 -5v5L0 5.7V0Z" fill="url(#idcCity-west)" stroke="white"/>
+      <path d="M15 -5v5L0 5.7V0Z" fill="url(#idcCity-east)" stroke="white"/>
+      <path d="M-15 -5L0 -10.6L15 -5L0 .6Z" fill="url(#idcCity-milk)" stroke="white"/>
+      <path d="M-8 -5l8 -3l7 2.7L0 -2Z" fill="url(#idcCity-cap)" stroke="white"/>
+    </g>
+  </g>
+  <g transform="translate(198 68.25)">
+    <g transform="matrix(1 0.375 0 1 0 0)">
+      <rect width="30" height="59" fill="url(#idcCity-milk)" stroke="#ffeed0" stroke-width=".7"/>
+      <rect width="30" height="59" fill="url(#idcCity-pane)" opacity="0.72"/>
+      <path d="M0 3.92h27M19 10.92h8M13 24.92h14M10 31.92h17M4 45.92h23M1 52.92h26" stroke-width="4.34" stroke="#e7ae63" opacity=".22"/>
+      <path d="M0.00 0V59M5.00 0V59M10.00 0V59M15.00 0V59M20.00 0V59M25.00 0V59M30.00 0V59" stroke="white" stroke-width=".57" opacity=".82"/>
+      <path d="M0 7.00h30M0 14.00h30M0 21.00h30M0 28.00h30M0 35.00h30M0 42.00h30M0 49.00h30M0 56.00h30" stroke="#dca668" stroke-width="1.5" opacity=".77"/>
+      <path d="M0 7.00h30M0 14.00h30M0 21.00h30M0 28.00h30M0 35.00h30M0 42.00h30M0 49.00h30M0 56.00h30" transform="translate(0 .65)" stroke="#fff6de" stroke-width=".7" opacity=".93"/>
+      <path d="M0 0H30V21L0 37Z" fill="white" opacity="0.25"/>
+      <path d="M0 40.12L30 24.19v5L0 45.12Z" fill="white" opacity=".25"/>
+      <path d="M0 15.93L15 0H23.7L0 28.32ZM0 32.45L25.8 0H27.9L0 34.81Z" fill="white" opacity="0.55"/>
+      <path d="M0 54.28 L30 16.52V24.19L0 59Z" fill="white" opacity=".19"/>
+      <path d="M0 53h30" stroke="#cc8443" stroke-width="2" opacity=".45"/>
+      <path d="M28.5 2V59M1.2 0V59" stroke="#fffcde" stroke-width=".8" opacity=".68"/>
+      <path d="M0 0V59H30V0" stroke="#fff9e9" stroke-width="1.4"/>
+      <path d="M0 2H30M0 57H30" stroke="url(#idcCity-steel)" stroke-width="2.5"/>
+    </g>
+    <g transform="matrix(1 -0.375 0 1 30 11.25)">
+      <rect width="30" height="59" fill="url(#idcCity-east)" stroke="#ffeed0" stroke-width=".7"/>
+      <rect width="30" height="59" fill="url(#idcCity-pane)" opacity="0.33"/>
+      <path d="M0 3.92h27M19 10.92h8M13 24.92h14M10 31.92h17M4 45.92h23M1 52.92h26" stroke-width="4.34" stroke="#b2510d" opacity=".22"/>
+      <path d="M0.00 0V59M5.00 0V59M10.00 0V59M15.00 0V59M20.00 0V59M25.00 0V59M30.00 0V59" stroke="#fff0bd" stroke-width=".57" opacity=".82"/>
+      <path d="M0 7.00h30M0 14.00h30M0 21.00h30M0 28.00h30M0 35.00h30M0 42.00h30M0 49.00h30M0 56.00h30" stroke="#b95503" stroke-width="1.5" opacity=".77"/>
+      <path d="M0 7.00h30M0 14.00h30M0 21.00h30M0 28.00h30M0 35.00h30M0 42.00h30M0 49.00h30M0 56.00h30" transform="translate(0 .65)" stroke="#fff6de" stroke-width=".7" opacity=".93"/>
+      <path d="M0 0H30V21L0 37Z" fill="white" opacity="0.11"/>
+      <path d="M0 40.12L30 24.19v5L0 45.12Z" fill="white" opacity=".25"/>
+      <path d="M0 15.93L15 0H23.7L0 28.32ZM0 32.45L25.8 0H27.9L0 34.81Z" fill="white" opacity="0.24"/>
+      <path d="M0 54.28 L30 16.52V24.19L0 59Z" fill="white" opacity=".19"/>
+      <path d="M0 53h30" stroke="#a64500" stroke-width="2" opacity=".45"/>
+      <path d="M28.5 2V59M1.2 0V59" stroke="#fffcde" stroke-width=".8" opacity=".68"/>
+      <path d="M0 0V59H30V0" stroke="#fff9e9" stroke-width="1.4"/>
+      <path d="M0 2H30M0 57H30" stroke="url(#idcCity-steel)" stroke-width="2.5"/>
+    </g>
+    <path d="M0 0L30 -11.25l30 11.25l-30 11.25Z" fill="url(#idcCity-cap)" stroke="#fffefa" stroke-width="1.5"/>
+    <path d="M4 0L30 -9.65l26 9.65l-26 9.65Z" stroke="#fac885" stroke-width=".6"/>
+    <path d="M0 0l30 11.25l30 -11.25M30 11.25v59" stroke="#fff" stroke-width="1.7"/>
+    <g transform="translate(30 -1) scale(1)">
+      <path d="M-15 -5v5L0 5.7V0Z" fill="url(#idcCity-west)" stroke="white"/>
+      <path d="M15 -5v5L0 5.7V0Z" fill="url(#idcCity-east)" stroke="white"/>
+      <path d="M-15 -5L0 -10.6L15 -5L0 .6Z" fill="url(#idcCity-milk)" stroke="white"/>
+      <path d="M-8 -5l8 -3l7 2.7L0 -2Z" fill="url(#idcCity-cap)" stroke="white"/>
+    </g>
+  </g>
+  <use href="#idcCity-tree" transform="translate(63 133) scale(0.89)"/><use href="#idcCity-tree" transform="translate(74 138) scale(0.69)"/><use href="#idcCity-tree" transform="translate(83 140) scale(1.19)"/>
+  <use href="#idcCity-tree" transform="translate(256 139) scale(0.79)"/><use href="#idcCity-tree" transform="translate(266 137) scale(1.19)"/><use href="#idcCity-tree" transform="translate(277 134) scale(0.82)"/>
+  <g transform="translate(109 121.125)">
+    <g transform="matrix(1 0.375 0 1 0 0)">
+      <rect width="35" height="20" fill="url(#idcCity-milk)" stroke="#ffeed0" stroke-width=".7"/>
+      <rect width="35" height="20" fill="url(#idcCity-pane)" opacity="0.72"/>
+      <path d="M0 3.92h32M19 10.92h13" stroke-width="4.34" stroke="#e7ae63" opacity=".22"/>
+      <path d="M0.00 0V20M5.83 0V20M11.67 0V20M17.50 0V20M23.33 0V20M29.17 0V20M35.00 0V20" stroke="white" stroke-width=".57" opacity=".82"/>
+      <path d="M0 7.00h35M0 14.00h35" stroke="#dca668" stroke-width="1.5" opacity=".77"/>
+      <path d="M0 7.00h35M0 14.00h35" transform="translate(0 .65)" stroke="#fff6de" stroke-width=".7" opacity=".93"/>
+      <path d="M0 0H35V7L0 13Z" fill="white" opacity="0.25"/>
+      <path d="M0 13.6L35 8.2v5L0 18.6Z" fill="white" opacity=".25"/>
+      <path d="M0 5.4L17.5 0H27.65L0 9.6ZM0 11L30.1 0H32.55L0 11.8Z" fill="white" opacity="0.55"/>
+      <path d="M0 18.4 L35 5.6V8.2L0 20Z" fill="white" opacity=".19"/>
+      <path d="M0 14h35" stroke="#cc8443" stroke-width="2" opacity=".45"/>
+      <path d="M33.5 2V20M1.2 0V20" stroke="#fffcde" stroke-width=".8" opacity=".68"/>
+      <path d="M0 0V20H35V0" stroke="#fff9e9" stroke-width="1.4"/>
+      <path d="M0 2H35M0 18H35" stroke="url(#idcCity-steel)" stroke-width="2.5"/>
+    </g>
+    <g transform="matrix(1 -0.375 0 1 35 13.125)">
+      <rect width="35" height="20" fill="url(#idcCity-east)" stroke="#ffeed0" stroke-width=".7"/>
+      <rect width="35" height="20" fill="url(#idcCity-pane)" opacity="0.33"/>
+      <path d="M0 3.92h32M19 10.92h13" stroke-width="4.34" stroke="#b2510d" opacity=".22"/>
+      <path d="M0.00 0V20M5.83 0V20M11.67 0V20M17.50 0V20M23.33 0V20M29.17 0V20M35.00 0V20" stroke="#fff0bd" stroke-width=".57" opacity=".82"/>
+      <path d="M0 7.00h35M0 14.00h35" stroke="#b95503" stroke-width="1.5" opacity=".77"/>
+      <path d="M0 7.00h35M0 14.00h35" transform="translate(0 .65)" stroke="#fff6de" stroke-width=".7" opacity=".93"/>
+      <path d="M0 0H35V7L0 13Z" fill="white" opacity="0.11"/>
+      <path d="M0 13.6L35 8.2v5L0 18.6Z" fill="white" opacity=".25"/>
+      <path d="M0 5.4L17.5 0H27.65L0 9.6ZM0 11L30.1 0H32.55L0 11.8Z" fill="white" opacity="0.24"/>
+      <path d="M0 18.4 L35 5.6V8.2L0 20Z" fill="white" opacity=".19"/>
+      <path d="M0 14h35" stroke="#a64500" stroke-width="2" opacity=".45"/>
+      <path d="M33.5 2V20M1.2 0V20" stroke="#fffcde" stroke-width=".8" opacity=".68"/>
+      <path d="M0 0V20H35V0" stroke="#fff9e9" stroke-width="1.4"/>
+      <path d="M0 2H35M0 18H35" stroke="url(#idcCity-steel)" stroke-width="2.5"/>
+    </g>
+    <path d="M0 0L35 -13.125l35 13.125l-35 13.125Z" fill="url(#idcCity-cap)" stroke="#fffefa" stroke-width="1.5"/>
+    <path d="M4 0L35 -11.525l31 11.525l-31 11.525Z" stroke="#fac885" stroke-width=".6"/>
+    <path d="M0 0l35 13.125l35 -13.125M35 13.125v20" stroke="#fff" stroke-width="1.7"/>
+
+  </g>
+  <g transform="translate(162 118)">
+    <g transform="matrix(1 0.375 0 1 0 0)">
+      <rect width="32" height="22" fill="url(#idcCity-milk)" stroke="#ffeed0" stroke-width=".7"/>
+      <rect width="32" height="22" fill="url(#idcCity-pane)" opacity="0.72"/>
+      <path d="M0 3.92h29M19 10.92h10" stroke-width="4.34" stroke="#e7ae63" opacity=".22"/>
+      <path d="M0.00 0V22M4.57 0V22M9.14 0V22M13.71 0V22M18.29 0V22M22.86 0V22M27.43 0V22M32.00 0V22" stroke="white" stroke-width=".57" opacity=".82"/>
+      <path d="M0 7.00h32M0 14.00h32" stroke="#dca668" stroke-width="1.5" opacity=".77"/>
+      <path d="M0 7.00h32M0 14.00h32" transform="translate(0 .65)" stroke="#fff6de" stroke-width=".7" opacity=".93"/>
+      <path d="M0 0H32V8L0 14Z" fill="white" opacity="0.25"/>
+      <path d="M0 14.96L32 9.02v5L0 19.96Z" fill="white" opacity=".25"/>
+      <path d="M0 5.94L16 0H25.28L0 10.56ZM0 12.1L27.52 0H29.76L0 12.98Z" fill="white" opacity="0.55"/>
+      <path d="M0 20.24 L32 6.16V9.02L0 22Z" fill="white" opacity=".19"/>
+      <path d="M0 16h32" stroke="#cc8443" stroke-width="2" opacity=".45"/>
+      <path d="M30.5 2V22M1.2 0V22" stroke="#fffcde" stroke-width=".8" opacity=".68"/>
+      <path d="M0 0V22H32V0" stroke="#fff9e9" stroke-width="1.4"/>
+      <path d="M0 2H32M0 20H32" stroke="url(#idcCity-steel)" stroke-width="2.5"/>
+    </g>
+    <g transform="matrix(1 -0.375 0 1 32 12)">
+      <rect width="32" height="22" fill="url(#idcCity-east)" stroke="#ffeed0" stroke-width=".7"/>
+      <rect width="32" height="22" fill="url(#idcCity-pane)" opacity="0.33"/>
+      <path d="M0 3.92h29M19 10.92h10" stroke-width="4.34" stroke="#b2510d" opacity=".22"/>
+      <path d="M0.00 0V22M4.57 0V22M9.14 0V22M13.71 0V22M18.29 0V22M22.86 0V22M27.43 0V22M32.00 0V22" stroke="#fff0bd" stroke-width=".57" opacity=".82"/>
+      <path d="M0 7.00h32M0 14.00h32" stroke="#b95503" stroke-width="1.5" opacity=".77"/>
+      <path d="M0 7.00h32M0 14.00h32" transform="translate(0 .65)" stroke="#fff6de" stroke-width=".7" opacity=".93"/>
+      <path d="M0 0H32V8L0 14Z" fill="white" opacity="0.11"/>
+      <path d="M0 14.96L32 9.02v5L0 19.96Z" fill="white" opacity=".25"/>
+      <path d="M0 5.94L16 0H25.28L0 10.56ZM0 12.1L27.52 0H29.76L0 12.98Z" fill="white" opacity="0.24"/>
+      <path d="M0 20.24 L32 6.16V9.02L0 22Z" fill="white" opacity=".19"/>
+      <path d="M0 16h32" stroke="#a64500" stroke-width="2" opacity=".45"/>
+      <path d="M30.5 2V22M1.2 0V22" stroke="#fffcde" stroke-width=".8" opacity=".68"/>
+      <path d="M0 0V22H32V0" stroke="#fff9e9" stroke-width="1.4"/>
+      <path d="M0 2H32M0 20H32" stroke="url(#idcCity-steel)" stroke-width="2.5"/>
+    </g>
+    <path d="M0 0L32 -12l32 12l-32 12Z" fill="url(#idcCity-cap)" stroke="#fffefa" stroke-width="1.5"/>
+    <path d="M4 0L32 -10.4l28 10.4l-28 10.4Z" stroke="#fac885" stroke-width=".6"/>
+    <path d="M0 0l32 12l32 -12M32 12v22" stroke="#fff" stroke-width="1.7"/>
+
+  </g>
+  <path d="M168 142v-10l10 3.7v10Z M185 146v-9l7 2.7v9Z" fill="url(#idcCity-honey)" stroke="#fff" stroke-width=".76"/>
+  <path d="M168 132l-6 2.25 10 3.8 6-2.25ZM185 137l-6 2.25 7 2.7 6-2.3Z" fill="url(#idcCity-cap)" stroke="#fff" stroke-width=".76"/>
+  <use href="#idcCity-tree" transform="translate(104 147) scale(0.69)"/><use href="#idcCity-tree" transform="translate(117 150) scale(0.88)"/><use href="#idcCity-tree" transform="translate(150 155) scale(0.84)"/><use href="#idcCity-tree" transform="translate(226 147) scale(0.83)"/><use href="#idcCity-tree" transform="translate(242 144) scale(0.64)"/>
+  <path d="M159 152l12 4.5 37-13.7M159 155l12 4.5 37-13.7" stroke="#fff5e7" stroke-width="1.4"/>
+  <path d="M150 158l13 4.9m12-.6 30-11.2m-62 6.3-44-16.5M202 158l24-9" stroke="#fff1d0" stroke-width=".85"/>
+  <path d="M13 136q0 18 65 32M255 168q64-11 71-29" stroke="url(#idcCity-edge)" stroke-width="1" opacity=".66"/>
+</svg>

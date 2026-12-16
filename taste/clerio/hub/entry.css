@@ -1,0 +1,722 @@
+/* Shared modal for creating records and attaching a document. */
+body:has(.entry-sheet[open]) {
+  overflow: hidden;
+}
+.entry-sheet {
+  --edge: 32px;
+  --subtle: #f7f5f0;
+  --field-text: #77716e;
+  background: linear-gradient(112deg, #29282c, #4f4948 75%, #685a4e) top/100% 220px no-repeat, var(--panel);
+  border-radius: 36px;
+  box-shadow: 0 28px 82px -15px #18141052, 0 4px 12px #140e0917;
+  width: 684px;
+  max-width: calc(100vw - 38px);
+  max-height: calc(100dvh - 54px);
+  overflow: hidden;
+  color: var(--ink);
+}
+.entry-sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+.entry-sheet::backdrop {
+  backdrop-filter: blur(3.5px);
+  -webkit-backdrop-filter: blur(3.5px);
+  background: #1d191956;
+}
+.entry-sheet.for-transaction,
+.entry-sheet.for-document {
+  width: 610px;
+}
+.entry-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  position: relative;
+  flex: none;
+  padding: 20px var(--edge) 39px;
+  color: white;
+  min-height: 152px;
+}
+.entry-head > div {
+  min-width: 0;
+  flex: 1;
+}
+.entry-head h2 {
+  font-size: 39px;
+  letter-spacing: -0.032em;
+  line-height: 1.08;
+  font-weight: 530;
+  outline: 0;
+}
+.entry-head p {
+  font-size: 15px;
+  font-weight: 450;
+  line-height: 1.36;
+  color: #e9e4de;
+  margin: 9px 0 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.entry-head .round {
+  position: absolute;
+  right: 19px;
+  top: 19px;
+  width: 35px;
+  height: 35px;
+  border-color: #ffffff59;
+  background: #ffffff12;
+}
+.entry-head .round:hover {
+  background: #ffffff25;
+}
+.entry-head .back {
+  font-size: 13px;
+  padding-top: 0;
+  color: #e8dfd8;
+  margin-bottom: 6px;
+}
+.entry-art {
+  width: 183px;
+  height: 102px;
+  display: block;
+  object-fit: contain;
+  margin-right: 27px;
+  flex-shrink: 0;
+}
+.image-supplier {
+  filter: hue-rotate(192deg) saturate(1.2);
+}
+.for-client .entry-art,
+.for-supplier .entry-art {
+  width: 196px;
+  height: 115px;
+}
+.entry-form {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  background: var(--panel);
+  min-height: 0;
+  border-radius: 30px 30px 0 0;
+  margin-top: -26px;
+  overflow: hidden;
+}
+.entry-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 19px 16px;
+  padding: 26px var(--edge) 25px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #dbd6d1 transparent;
+}
+.entry-form .wide {
+  grid-column: 1/-1;
+}
+.entry-field {
+  min-width: 0;
+}
+.field-caption {
+  display: flex;
+  min-height: 21px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 1px 8px;
+}
+.field-caption label {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.008em;
+  line-height: 1.3;
+}
+.field-caption em {
+  font-style: normal;
+  color: var(--action);
+}
+.field-caption label > span {
+  font-size: 13px;
+  margin-left: 10px;
+  font-weight: 470;
+  color: var(--muted);
+}
+.field-caption button {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--action);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.field-caption button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.entry-field .control {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  position: relative;
+  background: var(--subtle);
+  border: 1px solid #eae6de;
+  min-height: 49px;
+  border-radius: 17px;
+  padding: 0 15px;
+  color: #706965;
+}
+.control:focus-within,
+.drop-zone:focus-within,
+.drop-zone.over {
+  border-color: #d4a252;
+  box-shadow: 0 0 0 3px #f8ead1;
+  background: #fffcf5;
+}
+.entry-field .control:focus-within {
+  border-color: #d7af72;
+  background: #fffcf5;
+}
+.entry-sheet .control :is(input, select, textarea) {
+  border-radius: 0;
+  background: none;
+  padding: 0;
+  outline: none;
+  box-shadow: none;
+  font: inherit;
+  width: 100%;
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  border: 0;
+  color: var(--ink);
+  font-size: 15px;
+}
+.entry-sheet .control :is(input, textarea)::placeholder,
+.entry-sheet .placeholder,
+.entry-sheet .control select:has(option[value='']:checked) {
+  opacity: 1;
+  color: var(--field-text);
+  font-weight: 450;
+}
+.entry-sheet .control select {
+  appearance: none;
+  cursor: pointer;
+  padding-right: 24px;
+}
+.entry-sheet .control.select svg:first-child {
+  position: static;
+}
+.entry-sheet .control.select svg:last-child {
+  position: absolute;
+  right: 15px;
+  pointer-events: none;
+}
+.entry-sheet .control.textarea {
+  align-items: flex-start;
+  padding: 13px 15px;
+}
+.entry-sheet .control.textarea svg {
+  margin-top: 2px;
+}
+.entry-sheet .control textarea {
+  resize: vertical;
+  min-height: 44px;
+  line-height: 1.45;
+}
+.entry-field .control:has([aria-invalid='true']),
+.drop-zone.bad {
+  border-color: #cd8786;
+}
+.field-error {
+  font-size: 13px;
+  color: #a22123;
+  margin: 6px 2px 0;
+}
+.entry-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding: 19px var(--edge) 23px;
+  background: var(--panel);
+  flex: none;
+}
+.entry-actions .pill {
+  min-height: 46px;
+  padding: 0 23px;
+  gap: 12px;
+}
+.entry-actions .secondary {
+  border: 1px solid #e3ddd5;
+  background: var(--panel);
+  min-width: 98px;
+}
+.entry-actions .secondary:hover {
+  background: var(--paper);
+}
+.entry-actions .primary {
+  font-weight: 580;
+}
+.entry-sheet.for-transaction .entry-fields {
+  gap: 18px;
+}
+.client-picker {
+  position: relative;
+  z-index: 2;
+}
+.client-picker .control {
+  cursor: pointer;
+}
+.client-picker .control > svg:not(.lucide) {
+  color: var(--ink);
+  width: 19px;
+}
+.client-options {
+  position: absolute;
+  border-radius: 20px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 6px;
+  overflow: auto;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: min(280px, 36vh);
+  box-shadow: 0 16px 44px -6px #24170a26;
+}
+.client-options > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 49px;
+  border-radius: 15px;
+  padding: 7px 14px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.client-options .highlight,
+.client-options > div:hover {
+  background: var(--paper);
+}
+.client-options .org-logo {
+  width: 33px;
+  height: 33px;
+  background: #eee9e2;
+}
+.client-options .org-logo svg {
+  width: 17px;
+}
+.client-options [role='option'] > svg {
+  margin-left: auto;
+}
+.date-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-height: 46px;
+  color: var(--ink);
+}
+.date-input input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.date-input input::-webkit-calendar-picker-indicator {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+.date-field button {
+  padding: 5px 14px;
+  line-height: 1.4;
+  border: 1px solid #e7e2d9;
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 99px;
+  font-size: 13px;
+  font-weight: 550;
+  margin-right: -6px;
+}
+.date-field button:hover {
+  background: var(--pale);
+}
+.drop-zone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 20px;
+  border: 1px dashed #cbbca8;
+  background: #fcf9f3;
+  color: var(--ink);
+  min-height: 94px;
+}
+.drop-zone:hover {
+  background: #fbf3e6;
+}
+.drop-zone input {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.drop-zone input::file-selector-button {
+  cursor: pointer;
+}
+.drop-zone .round {
+  position: relative;
+  background: var(--panel);
+  width: 33px;
+  height: 33px;
+}
+.drop-zone .round:hover {
+  background: var(--pale);
+}
+.upload-spot {
+  display: grid;
+  place-items: center;
+  width: 45px;
+  height: 45px;
+  border-radius: 50%;
+  color: #995a13;
+  background: #f7e7cb;
+  flex: none;
+}
+.file-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.file-copy strong {
+  font-weight: 540;
+  font-size: 15px;
+}
+.file-copy small {
+  font-size: 13px;
+  margin-top: 4px;
+}
+.file-copy u {
+  text-underline-offset: 3px;
+  text-decoration-color: #a45142;
+  color: #ac2928;
+  font-weight: 600;
+}
+.for-document .drop-zone {
+  min-height: 164px;
+  flex-direction: column;
+  text-align: center;
+  gap: 10px;
+}
+.for-document .file-copy {
+  max-width: 100%;
+}
+.entry-info {
+  font-size: 14px;
+}
+.file-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.file-heading .primary {
+  gap: 10px;
+}
+.files .file-link strong,
+.created span {
+  overflow-wrap: anywhere;
+}
+.created {
+  position: fixed;
+  bottom: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-radius: 28px;
+  background: #2f2c2e;
+  box-shadow: 0 10px 30px #1b130f33;
+  padding: 14px 19px;
+  color: white;
+  z-index: 15;
+  max-width: calc(100% - 26px);
+  width: max-content;
+}
+.created > svg {
+  color: #abd69c;
+}
+.created a {
+  color: #ffce87;
+  white-space: nowrap;
+}
+.created button {
+  padding: 5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .entry-sheet[open] {
+    animation: reveal-form 0.19s cubic-bezier(0.2, 0.7, 0.25, 1);
+  }
+  @keyframes reveal-form {
+    from {
+      opacity: 0.3;
+      transform: translateY(10px) scale(0.992);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+@media (max-height: 825px) and (min-width: 641px) {
+  .entry-sheet {
+    max-height: calc(100dvh - 28px);
+  }
+  .entry-head {
+    min-height: 134px;
+    padding-block: 13px 36px;
+  }
+  .entry-sheet .entry-art {
+    height: 89px;
+    width: 166px;
+  }
+  .entry-head h2 {
+    font-size: 35px;
+  }
+  .entry-sheet .entry-fields {
+    gap: 14px;
+    padding-block: 20px;
+  }
+  .entry-actions {
+    padding-block: 14px 18px;
+  }
+  .entry-field .control {
+    min-height: 44px;
+  }
+  .entry-sheet .control :is(input, select, textarea),
+  .date-input {
+    min-height: 42px;
+  }
+  .entry-sheet .control.textarea {
+    padding-block: 10px;
+  }
+  .field-caption {
+    margin-bottom: 6px;
+  }
+}
+@media (max-width: 740px) {
+  .created {
+    bottom: calc(92px + env(safe-area-inset-bottom));
+    font-size: 13px;
+  }
+  .file-heading .primary {
+    font-size: 14px;
+    gap: 8px;
+  }
+}
+@media (max-width: 640px) {
+  .entry-sheet {
+    --edge: 21px;
+    margin: auto auto 0;
+    max-width: 100%;
+    border-radius: 30px 30px 0 0;
+    max-height: calc(100dvh - 34px);
+  }
+  .entry-sheet .entry-head {
+    min-height: 135px;
+    padding-top: 24px;
+    padding-bottom: 39px;
+    gap: 4px;
+  }
+  .entry-head h2 {
+    font-size: clamp(25px, 6.85vw, 33px);
+  }
+  .entry-head .back {
+    font-size: 12px;
+  }
+  .entry-head p {
+    font-size: 13px;
+    line-height: 1.35;
+    margin-top: 5px;
+  }
+  .entry-head .round {
+    top: 15px;
+    right: 13px;
+    width: 32px;
+    height: 32px;
+  }
+  .entry-sheet .entry-art {
+    height: 68px;
+    width: clamp(90px, 28vw, 140px);
+    margin-right: 17px;
+    margin-top: 15px;
+  }
+  .entry-form {
+    border-radius: 24px 24px 0 0;
+  }
+  .entry-sheet .entry-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+    padding-block: 19px 21px;
+  }
+  .entry-field .control,
+  .entry-sheet .control.textarea {
+    padding-inline: 13px;
+    gap: 10px;
+    min-height: 46px;
+  }
+  .entry-sheet .control :is(input, select, textarea),
+  .date-input {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .entry-sheet .control.textarea {
+    padding-block: 10px;
+  }
+  .field-caption {
+    margin-bottom: 5px;
+  }
+  .field-caption label {
+    font-size: 14px;
+  }
+  .entry-actions {
+    padding: 14px var(--edge) calc(17px + env(safe-area-inset-bottom));
+    gap: 9px;
+  }
+  .entry-actions .pill {
+    min-height: 45px;
+    padding: 0 15px;
+    font-size: 14px;
+    gap: 9px;
+  }
+  .entry-actions .secondary {
+    min-width: 0;
+    flex: 1;
+  }
+  .entry-actions .primary {
+    flex: 2;
+  }
+  .drop-zone {
+    min-height: 85px;
+    padding: 13px;
+    gap: 11px;
+  }
+  .drop-label {
+    display: none;
+  }
+  .file-copy strong {
+    display: block;
+  }
+  .file-copy strong:first-letter {
+    text-transform: uppercase;
+  }
+  .file-copy small {
+    font-size: 12px;
+  }
+  .entry-sheet.for-document .drop-zone {
+    min-height: 140px;
+  }
+}
+@media (max-width: 370px) {
+  .entry-sheet {
+    --edge: 15px;
+  }
+  .entry-sheet .entry-art {
+    width: 73px;
+  }
+  .entry-head h2 {
+    font-size: 23px;
+  }
+  .entry-actions .pill {
+    padding-inline: 10px;
+    gap: 6px;
+  }
+  .file-heading h2 svg {
+    display: none;
+  }
+  .file-heading .primary {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .file-heading {
+    gap: 6px;
+  }
+  .file-heading .count {
+    padding: 3px 7px;
+  }
+}
+/* Keep the action visible with the long vendor form and short phone keyboards. */
+@media (max-width: 640px) {
+  .for-supplier .entry-fields {
+    gap: 10px;
+    padding-block: 14px;
+  }
+  .for-supplier .entry-head {
+    padding-block: 16px 32px;
+    min-height: 114px;
+  }
+  .for-supplier .entry-art {
+    margin-top: 6px;
+  }
+  .for-supplier .field-caption {
+    margin-bottom: 3px;
+    min-height: 20px;
+  }
+  .for-supplier .control {
+    min-height: 44px;
+  }
+  .for-supplier .control :is(input, select) {
+    min-height: 42px;
+  }
+  .for-supplier .control.textarea {
+    padding-block: 8px;
+  }
+}
+@media (max-height: 520px) {
+  .entry-sheet {
+    max-height: 100dvh;
+  }
+  .entry-sheet .entry-head {
+    min-height: 0;
+    padding-block: 10px 30px;
+  }
+  .entry-sheet .entry-head h2 {
+    font-size: 23px;
+  }
+  .entry-sheet .entry-head p,
+  .entry-sheet .entry-art {
+    display: none;
+  }
+  .entry-actions {
+    padding-block: 8px;
+  }
+  .entry-sheet .entry-head .round {
+    top: 5px;
+  }
+}
+.date-input:has(input:focus-visible) span {
+  visibility: hidden;
+}
+.entry-sheet .date-input input:focus-visible {
+  opacity: 1;
+}
+.client-options [role='option']:hover {
+  background: #f7ead9;
+}
+.entry-head .back {
+  border-radius: 18px;
+}

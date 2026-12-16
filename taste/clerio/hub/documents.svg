@@ -1,0 +1,142 @@
+<svg viewBox="0 0 340 180" xmlns="http://www.w3.org/2000/svg" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <defs>
+    <linearGradient id="idcDoc-edge">
+      <stop stop-color="#ff9018"/>
+      <stop offset=".02" stop-color="#fff"/>
+      <stop offset=".13" stop-color="#ffe0ab"/>
+      <stop offset=".16" stop-color="#ae510d"/>
+      <stop offset=".2" stop-color="#fff0c8"/>
+      <stop offset=".36" stop-color="#fff8eb"/>
+      <stop offset=".47" stop-color="#d5771d"/>
+      <stop offset=".54" stop-color="#fff"/>
+      <stop offset=".555" stop-color="#ffa83b"/>
+      <stop offset=".565" stop-color="#b95201"/>
+      <stop offset=".62" stop-color="#ffbf5f"/>
+      <stop offset=".81" stop-color="#ff8211"/>
+      <stop offset=".94" stop-color="#a44b00"/>
+      <stop offset="1" stop-color="#fff7d6"/>
+    </linearGradient>
+    <linearGradient id="idcDoc-layers" x1="0" x2=".45" y2="1">
+      <stop stop-color="#fff" stop-opacity=".1"/>
+      <stop offset=".64" stop-color="#81400d" stop-opacity=".55"/>
+      <stop offset=".86" stop-color="#ffb03f" stop-opacity=".65"/>
+      <stop offset=".924" stop-color="#fff6d3" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#ff9814" stop-opacity=".8"/>
+    </linearGradient>
+    <linearGradient id="idcDoc-page" x1=".1" y1=".26" x2=".94" y2=".52">
+      <stop stop-color="#fff7e4"/>
+      <stop offset=".15" stop-color="#ffe9bf"/>
+      <stop offset=".42" stop-color="#fffffb"/>
+      <stop offset=".68" stop-color="#ffefd7"/>
+      <stop offset=".98" stop-color="#ffb864"/>
+    </linearGradient>
+    <linearGradient id="idcDoc-fill" x1=".06" y1=".11" x2=".86" y2=".68">
+      <stop stop-color="#fff" stop-opacity=".68"/>
+      <stop offset=".58" stop-color="#fff" stop-opacity=".1"/>
+      <stop offset=".6" stop-color="#fff" stop-opacity=".32"/>
+      <stop offset=".9" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="idcDoc-facet" x1="0" y1=".5" x2=".09" y2="1">
+      <stop stop-color="#ffb357"/>
+      <stop offset=".16" stop-color="#bf5700"/>
+      <stop offset=".33" stop-color="#ffdd9f"/>
+      <stop offset=".4" stop-color="#fff"/>
+      <stop offset=".56" stop-color="#ffb32f"/>
+      <stop offset=".79" stop-color="#fa901d"/>
+      <stop offset=".95" stop-color="#984008"/>
+      <stop offset="1" stop-color="#ffcb6d"/>
+    </linearGradient>
+    <linearGradient id="idcDoc-ring" x1=".11" y1=".04" x2=".82" y2=".97">
+      <stop stop-color="#fff"/>
+      <stop offset=".19" stop-color="#fffcdf"/>
+      <stop offset=".32" stop-color="#ffb238"/>
+      <stop offset=".45" stop-color="#f36c00"/>
+      <stop offset=".53" stop-color="#fffde1"/>
+      <stop offset=".78" stop-color="#ffc35c"/>
+      <stop offset=".96" stop-color="#ffa32b"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <linearGradient id="idcDoc-tick" x1=".12" y1=".4" x2="1" y2=".37">
+      <stop stop-color="#fff"/>
+      <stop offset=".36" stop-color="#ffdfae"/>
+      <stop offset=".42" stop-color="#fff"/>
+      <stop offset=".93" stop-color="#fff"/>
+      <stop offset=".97" stop-color="#ffdfb5"/>
+    </linearGradient>
+    <radialGradient id="idcDoc-coin" cx=".69" cy=".94" r="1">
+      <stop stop-color="#ffcf4b"/>
+      <stop offset=".41" stop-color="#fb9305"/>
+      <stop offset=".66" stop-color="#e36502"/>
+      <stop offset=".88" stop-color="#ffc652"/>
+      <stop offset="1" stop-color="#ffffd5"/>
+    </radialGradient>
+    <radialGradient id="idcDoc-shade">
+      <stop stop-color="#281106" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#281106" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="idcDoc-light">
+      <stop stop-color="#fff" />
+      <stop offset=".2" stop-color="#fff0ca" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#ffc866" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="idcDoc-glint" x1=".08" y1=".51" x2=".88" y2=".65">
+      <stop stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".19" stop-color="#fff9e8" stop-opacity=".24"/>
+      <stop offset=".23" stop-color="#fff9e8" stop-opacity=".66"/>
+      <stop offset=".24" stop-color="#fff" stop-opacity=".4"/>
+      <stop offset=".38" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".65" stop-color="#ffefde" stop-opacity=".07"/>
+      <stop offset=".76" stop-color="#ffefde" stop-opacity=".3"/>
+      <stop offset=".79" stop-color="#fff" stop-opacity=".17"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <g id="idcDoc-sheet">
+      <path d="M30 55v6q0 3 5 5l125 56q9 4 18 0l100-44q6-3 6-7v-5l-117 47z" fill="url(#idcDoc-edge)" stroke="#ffb25a" stroke-width="1"/>
+      <path d="M32 61q0 2 5 4l124 55q8 4 17 0l100-44q4-2 4-5" stroke="#fff" stroke-width=".9" opacity=".85"/>
+      <path d="M35 51 133 7Q142 3 151 7L278 63Q290 69 278 74L179 118Q169 122 159 118L35 62Q24 57 35 51Z" fill="currentColor" stroke="url(#idcDoc-ring)" stroke-width="2"/>
+      <path d="M35 51 133 7Q142 3 151 7L278 63Q290 69 278 74L179 118Q169 122 159 118L35 62Q24 57 35 51Z" fill="url(#idcDoc-layers)" opacity="var(--idcDoc-depth,1)"/>
+      <path d="M36 51 134 8Q142 5 150 8L278 64Q287 68 277 73L178 117Q169 120 160 117L36 61Q27 56 36 51Z" stroke="#fff" stroke-width="1.5"/>
+      <path d="M41 54 136 12Q142 9 149 12L273 66Q279 69 273 72L177 114Q169 117 161 114L41 60Q33 57 41 54Z" stroke="#ffb348" stroke-width="1" opacity=".85"/>
+      <g opacity="var(--idcDoc-depth,1)" transform="matrix(.84 .373 -.88 .39 142 5)">
+        <path d="M22 79h124m-124 16h124m-43-16v16" stroke="#ffda81" stroke-width="1.75"/>
+        <path d="M22 86h42m50 0h28m-38 20h39" stroke="#ffeec2" stroke-width="5.5"/>
+        <rect x="7" y="7" width="154" height="116" rx="8" fill="url(#idcDoc-glint)"/>
+      </g>
+      <path d="m34 61 127 57q9 4 17 0" stroke="white" stroke-width="1.8"/>
+    </g>
+  </defs>
+  <ellipse cx="152" cy="140" rx="132" ry="35" fill="url(#idcDoc-shade)"/>
+  <use href="#idcDoc-sheet" transform="translate(-14 46)" color="#ff98252e"/>
+  <use href="#idcDoc-sheet" transform="translate(-7 23)" color="#fff7d455"/>
+  <use href="#idcDoc-sheet" style="--idcDoc-depth:0" color="#fff4db"/>
+  <g transform="matrix(.84 .373 -.88 .39 142 5)">
+    <rect x="9" y="9" width="150" height="112" rx="7" fill="url(#idcDoc-page)"/>
+    <g stroke="#d07e24">
+      <path d="M24 29h60" stroke="#eb8b15" stroke-width="9"/>
+      <path d="M118 26h24m-35 9h35M23 43h44" stroke-width="4"/>
+      <path d="M22 59h124m-124 16h124m-124 16h124m-42-32v32" stroke-width="1.5"/>
+      <path d="M24 67h44m-44 16h32m60-16h26m-30 16h30" stroke-width="4"/>
+      <path d="M103 103h39" stroke="#fa9415" stroke-width="8"/>
+    </g>
+    <rect x="6" y="6" width="156" height="118" rx="8" fill="url(#idcDoc-fill)"/>
+  </g>
+  <ellipse cx="140" cy="7" rx="10" ry="2.3" fill="url(#idcDoc-light)"/>
+  <ellipse cx="34" cy="55.7" rx="6" ry="2.7" fill="url(#idcDoc-light)"/>
+  <ellipse cx="165" cy="119" rx="12" ry="3.2" fill="url(#idcDoc-light)"/>
+  <ellipse cx="250" cy="144" rx="67" ry="27" fill="url(#idcDoc-shade)"/>
+  <g transform="translate(266 99) rotate(13) skewY(-8) scale(.9 1)">
+    <path d="M-10-46A47 47 0 0 0-10 48H0V-46Z" fill="url(#idcDoc-facet)" stroke="#ffdfa5" stroke-width="1.6"/>
+    <circle cx="-5" cy="1" r="46.7" stroke="#fff6cf" stroke-width="1" opacity=".8"/>
+    <circle cy="1" r="47" fill="url(#idcDoc-ring)" stroke="#fff3c4" stroke-width="1.6"/>
+    <circle cy="1" r="43" fill="url(#idcDoc-coin)" stroke="#ffc036" stroke-width="1.2"/>
+    <circle cy="1" r="41" stroke="#fffce8" stroke-width="1"/>
+    <path d="M-40 1A40 40 0 0 1 38-11Q14-23-14 12Q-42 38-40 1" fill="url(#idcDoc-fill)" opacity=".74"/>
+    <path d="M-35 19Q-29 35-7 40Q20 44 35 21Q11 43-35 19Z" fill="#ffce6d" opacity=".4"/>
+    <path d="m-26 4 17 16L19-11" stroke="#a54500" stroke-width="12"/>
+    <path d="m-26 2 17 16L19-13" stroke="url(#idcDoc-facet)" stroke-width="12"/>
+    <path d="m-23-1 17 16 28-31" stroke="white" stroke-width="13"/>
+    <path d="m-23-1 17 16 28-31" stroke="url(#idcDoc-tick)" stroke-width="11"/>
+    <ellipse cx="-22" cy="-38" rx="18" ry="6" transform="rotate(-30 -22 -38)" fill="url(#idcDoc-light)"/>
+    <ellipse cx="22" cy="38" rx="10" ry="5" transform="rotate(-30 22 38)" fill="url(#idcDoc-light)"/>
+  </g>
+</svg>

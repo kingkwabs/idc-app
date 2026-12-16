@@ -1,6 +1,6 @@
 from flask import Blueprint, g, request, jsonify, send_file
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from database import db_session
 from activity_service import record_transaction_event, record_user_note
 from document_formats import (
@@ -180,7 +180,7 @@ def list_documents(trx_id: int):
 				Document.uploaded_by,
 				Document.uploaded_at,
 				Document.mime_type,
-				Document.size_bytes,
+				func.length(Document.content).label("size_bytes"),
 			)
 			.where(Document.transaction_id == trx_id)
 			.order_by(Document.uploaded_at.desc())
@@ -192,7 +192,8 @@ def list_documents(trx_id: int):
 				"category": d.category,
 				"name": d.name,
 				"uploaded_by": d.uploaded_by,
-				"uploaded_at": d.uploaded_at.isoformat(),
+				"uploaded_at": d.uploaded_at.isoformat() if d.uploaded_at else None,
+				"has_content": bool(d.size_bytes),
 				"mime_type": d.mime_type,
 				"size_bytes": d.size_bytes,
 			} for d in docs]

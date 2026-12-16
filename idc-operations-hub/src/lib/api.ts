@@ -533,7 +533,8 @@ export interface DocumentRecord {
   category: string;
   name: string;
   uploaded_by?: string;
-  uploaded_at: string;
+  uploaded_at: string | null;
+  has_content: boolean;
   mime_type?: string | null;
   size_bytes?: number | null;
 }

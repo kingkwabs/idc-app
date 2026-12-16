@@ -101,7 +101,7 @@ export function DocumentsTab({ transactionId, onDocumentsChanged }: DocumentsTab
     }
   };
 
-  const fileCountLabel = `${visibleFiles.length} ${visibleFiles.length === 1 ? "file" : "files"}`;
+  const fileCountLabel = `${visibleFiles.length} ${visibleFiles.length === 1 ? "record" : "records"}`;
 
   return (
     <div className="space-y-7">
@@ -204,9 +204,9 @@ export function DocumentsTab({ transactionId, onDocumentsChanged }: DocumentsTab
                         <p className="break-words font-medium text-foreground">{file.name}</p>
                         <div className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground">
                           <span className="md:hidden">{documentCategory(file.category).label}</span>
-                          <span>{formatBytes(file.size_bytes)}</span>
+                          <span>{file.has_content ? formatBytes(file.size_bytes) : "No file attached"}</span>
                           <span className="break-words lg:hidden">{file.uploaded_by || "User unavailable"}</span>
-                          <time className="md:hidden" dateTime={file.uploaded_at}>{formatEasternDate(file.uploaded_at)}</time>
+                          <time className="md:hidden" dateTime={file.uploaded_at ?? undefined}>{formatEasternDate(file.uploaded_at)}</time>
                         </div>
                       </div>
                     </div>
@@ -215,7 +215,7 @@ export function DocumentsTab({ transactionId, onDocumentsChanged }: DocumentsTab
                     <Badge variant="outline" className={documentCategory(file.category).badge}>{documentCategory(file.category).label}</Badge>
                   </TableCell>
                   <TableCell className="hidden whitespace-normal break-words text-muted-foreground lg:table-cell">{file.uploaded_by || "User unavailable"}</TableCell>
-                  <TableCell className="hidden text-muted-foreground md:table-cell"><time dateTime={file.uploaded_at}>{formatEasternDate(file.uploaded_at)}</time></TableCell>
+                  <TableCell className="hidden text-muted-foreground md:table-cell"><time dateTime={file.uploaded_at ?? undefined}>{formatEasternDate(file.uploaded_at)}</time></TableCell>
                   <TableCell className="px-2">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -231,10 +231,12 @@ export function DocumentsTab({ transactionId, onDocumentsChanged }: DocumentsTab
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem className="min-h-10" onClick={() => window.location.assign(documentDownloadUrl(transactionId, file.id))}>
-                          <Download aria-hidden="true" />
-                          Download
-                        </DropdownMenuItem>
+                        {file.has_content && (
+                          <DropdownMenuItem className="min-h-10" onClick={() => window.location.assign(documentDownloadUrl(transactionId, file.id))}>
+                            <Download aria-hidden="true" />
+                            Download
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem className="min-h-10 text-destructive focus:text-destructive" onClick={() => void handleDelete(file)}>
                           <Trash2 aria-hidden="true" />
                           Delete

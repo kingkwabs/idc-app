@@ -55,7 +55,7 @@ it("accepts a saved email as the first general document even when the browser re
   list.mockResolvedValueOnce({
     items: [{
       id: 9, name: email.name, category: "other", mime_type: "message/rfc822",
-      uploaded_at: "2026-12-15T09:00:00-05:00", size_bytes: email.size,
+      uploaded_at: "2026-12-15T09:00:00-05:00", size_bytes: email.size, has_content: true,
     }],
     upload_policy: policy,
   });
@@ -195,4 +195,16 @@ it("flags a zero-byte file before upload and clears the error when a valid file 
   await user.upload(fileInput(), pdf);
   expect(screen.queryByRole("alert")).toBeNull();
   expect(submitButton().disabled).toBe(false);
+});
+
+it.each([true, false])("only offers a download when file content exists (%s)", async (has_content) => {
+  list.mockResolvedValueOnce({
+    items: [{ id: 1, category: "other", name: "old.pdf", uploaded_at: null, size_bytes: 20, has_content }],
+    upload_policy: policy,
+  });
+  const { user } = await openDocuments();
+  expect(Boolean(screen.queryByText("No file attached"))).toBe(!has_content);
+  await user.click(screen.getByRole("button", { name: "Actions for old.pdf" }));
+  expect(Boolean(screen.queryByRole("menuitem", { name: "Download" }))).toBe(has_content);
+  expect(screen.getByRole("menuitem", { name: "Delete" })).toBeTruthy();
 });

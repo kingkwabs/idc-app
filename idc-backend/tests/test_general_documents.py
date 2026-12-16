@@ -164,3 +164,20 @@ def test_legacy_download_never_uses_an_executable_suffix(signed_in):
 	response = signed_in.get(f"{DOCUMENTS}/1/download")
 	assert response.data == PDF
 	assert response.headers["Content-Disposition"] == "attachment; filename=document-1.pdf"
+
+
+def test_register_report_and_download_agree_on_missing_or_stale_file_metadata(signed_in):
+	with database.db_session() as session:
+		for name, content in [("empty", b""), ("missing", None), ("present", PDF)]:
+			session.add(Document(transaction_id=1, category="other", name=name, content=content, size_bytes=81))
+		session.flush()
+		session.query(Document).update({Document.uploaded_at: None})
+	items = signed_in.get(DOCUMENTS).get_json()["items"]
+	assert len(items) == 3
+	for item in items:
+		present = item["name"] == "present"
+		assert item["has_content"] is present and item["uploaded_at"] is None
+		assert (item["size_bytes"] or 0) == (len(PDF) if present else 0)
+		response = signed_in.get(f"{DOCUMENTS}/{item['id']}/download")
+		assert response.status_code == (200 if present else 404)
+	assert signed_in.get("/api/transactions/1/report").get_json()["document_count"] == 1

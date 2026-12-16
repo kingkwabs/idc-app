@@ -30,7 +30,7 @@ def _start_snapshot(session: Session) -> None:
 def _summary(session: Session, transaction_id: int):
 	document_count = (
 		select(func.count(Document.id))
-		.where(Document.transaction_id == Transaction.id)
+		.where(Document.transaction_id == Transaction.id, func.length(Document.content) > 0)
 		.scalar_subquery()
 	)
 	statement = (

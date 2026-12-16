@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from flask import Blueprint, g, request, jsonify
 from sqlalchemy import select, delete, func, case, extract
+from sqlalchemy.orm import load_only
 from client_currency import client_value_is_usd, quote_currency, usd_value_metrics
 from database import db_session
 from models import (
@@ -31,6 +32,26 @@ def _transaction_payload(transaction: Transaction) -> dict:
 		"shipment_locked": shipment_locked(transaction.status)}
 
 
+def _deletion_protected(session, transaction: Transaction, *, lock: bool = False) -> bool:
+	"""Detail responses are advisory. DELETE rechecks under the transaction row lock."""
+	if transaction.has_recorded_invoice or transaction.quickbooks_invoice_status in {"pending", "unknown"}:
+		return True
+	query = select(QuickBooksInvoiceAttempt).where(
+		QuickBooksInvoiceAttempt.transaction_id == transaction.id
+	).options(load_only(
+		QuickBooksInvoiceAttempt.status, QuickBooksInvoiceAttempt.invoice_id,
+		QuickBooksInvoiceAttempt.invoice_number, QuickBooksInvoiceAttempt.completed_at,
+	))
+	if lock:
+		query = query.with_for_update()
+	attempt = session.execute(query).scalar_one_or_none()
+	return attempt is not None and attempt.requires_retention
+
+
+def _detail_payload(session, transaction: Transaction) -> dict:
+	return {**_transaction_payload(transaction), "deletion_protected": _deletion_protected(session, transaction)}
+
+
 @bp.post('')
 def create_transaction():
 	payload = request.get_json() or {}
@@ -49,7 +70,7 @@ def create_transaction():
 		session.add(trx)
 		session.flush()  # assign id
 		record_transaction_event(session, trx.id, "transaction-created")
-		return jsonify(_transaction_payload(trx)), 201
+		return jsonify(_detail_payload(session, trx)), 201
 
 
 @bp.get('')
@@ -168,7 +189,7 @@ def get_transaction(trx_id: int):
 		obj = session.get(Transaction, trx_id)
 		if obj is None:
 			return jsonify({"error": "Not found"}), 404
-		return jsonify(_transaction_payload(obj))
+		return jsonify(_detail_payload(session, obj))
 
 
 @bp.get('/<int:trx_id>/report')
@@ -214,7 +235,7 @@ def update_transaction(trx_id: int):
 		changed_fields = sorted(set(updates).difference({"status"}))
 		if changed_fields:
 			record_transaction_event(session, trx_id, "transaction-updated", ", ".join(changed_fields))
-		return jsonify(_transaction_payload(obj))
+		return jsonify(_detail_payload(session, obj))
 
 
 @bp.delete('/<int:trx_id>')
@@ -226,16 +247,7 @@ def delete_transaction(current_user, trx_id: int):
 		).scalar_one_or_none()
 		if obj is None:
 			return jsonify({"error": "Not found"}), 404
-		invoice_attempt = session.execute(
-			select(QuickBooksInvoiceAttempt)
-			.where(QuickBooksInvoiceAttempt.transaction_id == trx_id)
-			.with_for_update()
-		).scalar_one_or_none()
-		if (
-			obj.has_recorded_invoice
-			or obj.quickbooks_invoice_status in {"pending", "unknown"}
-			or (invoice_attempt is not None and invoice_attempt.requires_retention)
-		):
+		if _deletion_protected(session, obj, lock=True):
 			return jsonify({
 				"error": "transaction_has_quickbooks_invoice_history",
 				"details": "Transactions with pending or recorded QuickBooks invoice history must be retained for reconciliation and audit. Cancel the workflow instead.",

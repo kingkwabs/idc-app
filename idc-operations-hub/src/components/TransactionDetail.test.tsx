@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 
-import { fetchTransaction } from "../lib/api";
+import { fetchTransaction, type TransactionOut } from "../lib/api";
 import { TransactionDetail } from "./TransactionDetail";
 
 vi.mock("../lib/auth", () => ({ useAuth: () => ({ user: { role: "admin" } }) }));
@@ -14,12 +14,18 @@ vi.mock("../lib/api", async (importOriginal) => ({
   listDocuments: async () => ({ items: [] }),
 }));
 
-it.each([
-  { number: "INV-LEGACY", allowed: false },
-  { number: null, allowed: true },
-])("sets admin deletion availability from invoice number alone ($number)", async ({ number, allowed }) => {
+const cases: [string, Partial<TransactionOut>, boolean][] = [
+  ["ordinary transaction", { deletion_protected: false }, true],
+  ["saved attempt only", { deletion_protected: true }, false],
+  ["older response without flag", {}, false],
+  ["older response with invoice number", { quickbooks_invoice_number: "INV-LEGACY" }, false],
+  ["contradictory number", { deletion_protected: false, quickbooks_invoice_number: "INV-LEGACY" }, false],
+  ["contradictory status", { deletion_protected: false, quickbooks_invoice_status: "unknown" }, false],
+];
+
+it.each(cases)("checks admin deletion availability for %s", async (_label, fields, allowed) => {
   vi.mocked(fetchTransaction).mockResolvedValue({
-    id: 12, client_id: 1, item_description: "Sample order", quickbooks_invoice_number: number,
+    id: 12, client_id: 1, item_description: "Sample order", ...fields,
   });
   render(
     <MemoryRouter initialEntries={["/transactions/12"]}>

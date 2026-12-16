@@ -21,6 +21,7 @@ export interface TransactionOut {
   item_description?: string | null;
   status?: string | null;
   shipment_locked?: boolean;
+  deletion_protected?: boolean;
   client_quote_amount?: number | null;
   client_quote_currency?: string | null;
   quickbooks_invoice_id?: string | null;

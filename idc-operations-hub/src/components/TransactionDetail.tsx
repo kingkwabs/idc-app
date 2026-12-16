@@ -293,11 +293,12 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
   const isInvoiceCreated = Boolean(
     transaction.quickbooks_invoice_id || transaction.quickbooks_invoice_status === "succeeded",
   );
-  const hasProtectedQuickBooksHistory = Boolean(
+  // Older API responses do not account for all saved invoice attempts.
+  const canDelete = user?.role === "admin" && transaction.deletion_protected === false && !(
     transaction.quickbooks_invoice_id ||
     transaction.quickbooks_invoice_number ||
     transaction.invoiced_at ||
-    ["pending", "succeeded", "unknown"].includes(transaction.quickbooks_invoice_status || ""),
+    ["pending", "succeeded", "unknown"].includes(transaction.quickbooks_invoice_status || "")
   );
   const referenceRows: Array<{ field: ReferenceField; label: string; value?: string | null }> = [
     { field: "rfq_number", label: "RFQ number", value: transaction.rfq_number },
@@ -386,7 +387,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
             </p>
           </div>
 
-          {user?.role === "admin" && !hasProtectedQuickBooksHistory ? (
+          {canDelete ? (
             <Button
               type="button"
               variant="destructive"

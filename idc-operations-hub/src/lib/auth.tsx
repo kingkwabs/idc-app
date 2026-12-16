@@ -84,9 +84,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       await logoutUser();
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
-    } finally {
-      setUser(null);
     }
+    setUser(null);
   };
 
   return (

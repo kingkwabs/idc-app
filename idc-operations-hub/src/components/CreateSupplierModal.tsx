@@ -1,15 +1,7 @@
 import { useState } from "react";
-import { Factory } from "lucide-react";
-
 import type { SupplierCreate } from "../lib/api";
 import { SupplierForm } from "./SupplierForm";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "./ui/dialog";
+import { EntryDialog } from "./EntryDialog";
 
 interface CreateSupplierModalProps {
   isOpen: boolean;
@@ -18,39 +10,23 @@ interface CreateSupplierModalProps {
 }
 
 export function CreateSupplierModal({ isOpen, onClose, onSubmit }: CreateSupplierModalProps) {
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const handleSubmit = async (data: SupplierCreate) => {
-    await onSubmit(data);
-  };
-  const handleClose = () => {
-    if (!isSubmitting) onClose();
-  };
-
+  const [busy, setBusy] = useState(false);
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
-      <DialogContent
-        className="max-w-xl"
-        onEscapeKeyDown={(event) => { if (isSubmitting) event.preventDefault(); }}
-        onPointerDownOutside={(event) => { if (isSubmitting) event.preventDefault(); }}
-      >
-        <DialogHeader>
-          <div className="mb-2 flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground">
-            <Factory aria-hidden="true" className="size-5" />
-          </div>
-          <DialogTitle>Add supplier</DialogTitle>
-          <DialogDescription>Register a vendor for RFQs, quotes, and transaction sourcing.</DialogDescription>
-        </DialogHeader>
-
-        {isOpen ? (
-          <SupplierForm
-            mode="create"
-            onCancel={handleClose}
-            onSubmittingChange={setIsSubmitting}
-            onSuccess={onClose}
-            onSubmit={handleSubmit}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <EntryDialog
+      open={isOpen}
+      busy={busy}
+      onCancel={onClose}
+      title="Add supplier"
+      artwork="ship"
+      description="Only the company name is required."
+    >
+      <SupplierForm
+        mode="create"
+        onCancel={onClose}
+        onSubmittingChange={setBusy}
+        onSuccess={onClose}
+        onSubmit={onSubmit}
+      />
+    </EntryDialog>
   );
 }

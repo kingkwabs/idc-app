@@ -63,8 +63,14 @@ export function getCanonicalWorkflowStatus(status?: string | null): string {
 
 export function getWorkflowStepIndex(status?: string | null): number {
   const canonicalStatus = getCanonicalWorkflowStatus(status);
-  const index = WORKFLOW_STEPS.findIndex(step => step.id === canonicalStatus);
-  return index >= 0 ? index : 0;
+  return WORKFLOW_STEPS.findIndex(step => step.id === canonicalStatus);
+}
+
+export function shipmentConfirmationAdvances(status?: string | null): boolean {
+  const stage = status?.trim().toLowerCase();
+  if (!stage) return true;
+  const index = WORKFLOW_STEPS.findIndex(step => step.id === stage);
+  return index >= 0 && index < getWorkflowStepIndex("shipment-clearance-delivery");
 }
 
 export function getWorkflowStatusLabel(status?: string | null): string {

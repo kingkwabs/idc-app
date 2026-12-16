@@ -1,13 +1,9 @@
+import { HubHero, HubSurface } from "./HubLayout";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
-import {
-  createClient,
-  fetchClientMetrics,
-  type ClientCreate,
-  type ClientMetricOut,
-} from "../lib/api";
+import { createClient, fetchClientMetrics, type ClientCreate, type ClientMetricOut } from "../lib/api";
 import { ClientKPICards } from "./ClientKPICards";
 import { ClientsTable } from "./ClientsTable";
 import { CreateClientModal } from "./CreateClientModal";
@@ -53,6 +49,7 @@ export function ClientsPage() {
           active_transactions: 0,
           completed_transactions: 0,
           total_revenue: 0,
+          value_by_currency: [],
         },
       ].sort((left, right) => left.name.localeCompare(right.name)),
     );
@@ -60,27 +57,28 @@ export function ClientsPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[96rem] space-y-6">
-      <header className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Relationships</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Clients</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Manage customer records and review their transaction history.</p>
+    <>
+      <HubHero
+        title="Clients"
+        eyebrow="Relationships"
+        artwork="city"
+        actions={
+          <Button type="button" aria-label="Add client" onClick={() => setIsModalOpen(true)}>
+            <Plus aria-hidden="true" /> Add client
+          </Button>
+        }
+      />
+      <HubSurface>
+        <div className="hub-grid">
+          <ClientKPICards clients={clients} loading={loading} />
+          <ClientsTable clients={clients} loading={loading} error={error} />
         </div>
-        <Button type="button" onClick={() => setIsModalOpen(true)}>
-          <Plus aria-hidden="true" />
-          Add client
-        </Button>
-      </header>
-
-      <ClientKPICards clients={clients} loading={loading} />
-      <ClientsTable clients={clients} loading={loading} error={error} />
-
+      </HubSurface>
       <CreateClientModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleCreateClient}
       />
-    </div>
+    </>
   );
 }

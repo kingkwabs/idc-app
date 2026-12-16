@@ -1,117 +1,85 @@
-import { useEffect, useMemo, useState } from "react";
-import { Activity, ArrowUpRight, CircleDollarSign } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { ArrowUpRight, CircleDollarSign, Layers3, Truck } from "lucide-react";
+import { Link } from "react-router-dom";
+import type { TransactionSummary, TransactionScope } from "../lib/api";
+import { formatCalendarDate } from "../lib/dateTime";
+import { formatMoney } from "../lib/money";
 
-import { fetchTransactionSummary } from "../lib/api";
-import { Skeleton } from "./ui/skeleton";
-
-const currencyFormatter = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  maximumFractionDigits: 0,
-});
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Transaction summary is unavailable";
+function Meter({ value, total }: { value: number; total: number }) {
+  const percent = total > 0 ? Math.min(100, Math.max(0, (100 * value) / total)) : 0;
+  return (
+    <div className="kpi-meter" aria-hidden>
+      <div style={{ width: percent + "%" }} />
+    </div>
+  );
 }
 
-export function KPICards({ refreshKey = 0 }: { refreshKey?: number }) {
-  const navigate = useNavigate();
-  const [activeCount, setActiveCount] = useState(0);
-  const [totalRevenue, setTotalRevenue] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    void (async () => {
-      setLoading(true);
-      setError(null);
-
-      try {
-        const summary = await fetchTransactionSummary();
-        if (cancelled) return;
-        setActiveCount(summary.active_count);
-        setTotalRevenue(summary.total_revenue);
-      } catch (loadError: unknown) {
-        if (!cancelled) setError(errorMessage(loadError));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshKey]);
-
-  const metrics = useMemo(
-    () => [
-      {
-        label: "Active transactions",
-        value: String(activeCount),
-        context: "Open the transaction register",
-        icon: Activity,
-      },
-      {
-        label: "Recorded client value",
-        value: currencyFormatter.format(totalRevenue),
-        context: "Quoted or ordered across transactions",
-        icon: CircleDollarSign,
-      },
-    ],
-    [activeCount, totalRevenue],
-  );
-
+export function KPICards({
+  summary,
+  register,
+}: {
+  summary: TransactionSummary;
+  register: (scope: TransactionScope) => string;
+}) {
+  const {
+    active_count: active,
+    total_count: total,
+    transit_count: transit,
+    value_by_currency: values,
+  } = summary;
+  const first = summary.shipments[0]?.date;
+  const money = values[0];
   return (
-    <section
-      aria-label="Transaction summary"
-      aria-busy={loading}
-      className="mb-6 overflow-hidden rounded-lg border bg-card shadow-[var(--shadow-card)]"
-    >
-      <p className="sr-only" aria-live="polite">
-        {loading ? "Loading transaction summary" : error ?? "Transaction summary loaded"}
-      </p>
-
-      {error ? (
-        <div role="alert" className="border-b bg-[var(--color-warning-soft)] px-5 py-3 text-sm text-[var(--color-warning-foreground)]">
-          {error}. The transaction register is still available.
+    <section className="hub-grid dashboard-kpis" aria-label="Transaction summary">
+      <Link className="hub-panel" to={register("active")}>
+        <h2>
+          <Layers3 size={19} />
+          Active transactions
+          <ArrowUpRight />
+        </h2>
+        <small>Across {total} transactions</small>
+        <strong>{active}</strong>
+        <div className="kpi-label">
+          <span>{active} active</span>
+          <span>{total - active} closed</span>
         </div>
-      ) : null}
-
-      <div className="grid divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-        {metrics.map((metric) => {
-          const Icon = metric.icon;
-          return (
-            <button
-              key={metric.label}
-              type="button"
-              onClick={() => navigate("/transactions")}
-              className="group min-w-0 p-5 text-left outline-none transition-[background-color,box-shadow,transform] duration-150 [transition-timing-function:var(--ease-out-ui)] hover:bg-secondary active:scale-[0.99] focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-ring-soft)] motion-reduce:transition-none motion-reduce:active:scale-100 sm:p-6"
-              aria-label={`View all transactions. ${metric.label}: ${loading || error ? "not available" : metric.value}`}
-            >
-              <span className="flex items-center justify-between gap-3">
-                <span className="flex size-8 items-center justify-center rounded-md border border-[var(--color-accent-border)] bg-accent text-accent-foreground">
-                  <Icon aria-hidden="true" className="size-4" />
-                </span>
-                <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
-              </span>
-              <span className="mt-5 block text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                {metric.label}
-              </span>
-              {loading ? (
-                <Skeleton className="mt-2 h-7 w-28" />
-              ) : (
-                <span className="mt-1 block break-words text-xl font-semibold tracking-tight text-foreground" data-numeric="true">
-                  {error ? "Not available" : metric.value}
-                </span>
-              )}
-              <span className="mt-2 block text-sm text-muted-foreground">{metric.context}</span>
-            </button>
-          );
-        })}
-      </div>
+        <Meter value={active} total={total} />
+      </Link>
+      <Link className="hub-panel" to={register("all")}>
+        <h2>
+          <CircleDollarSign size={19} />
+          Client value
+          <ArrowUpRight />
+        </h2>
+        <small>Orders and quotes {values.length === 1 && "in " + money.currency}</small>
+        {values.length ? (
+          values.map(({ currency, amount, ordered }) => (
+            <div key={currency} className="kpi-amount">
+              <strong>{formatMoney(amount, currency)}</strong>
+              <div className="kpi-label">
+                <span>{formatMoney(ordered, currency)} ordered</span>
+                <span>{formatMoney(amount - ordered, currency)} quoted</span>
+              </div>
+              <Meter value={ordered} total={amount} />
+            </div>
+          ))
+        ) : (
+          <strong>—</strong>
+        )}
+      </Link>
+      <Link className="hub-panel" to={register("transit")}>
+        <h2>
+          <Truck size={19} />
+          In transit
+          <ArrowUpRight />
+        </h2>
+        <small>{first ? "Earliest ETA " + formatCalendarDate(first) : "No ETA scheduled"}</small>
+        <strong>{transit}</strong>
+        <div className="kpi-label">
+          <span>{transit} in transit</span>
+          <span>{active} active</span>
+        </div>
+        <Meter value={transit} total={active} />
+      </Link>
     </section>
   );
 }

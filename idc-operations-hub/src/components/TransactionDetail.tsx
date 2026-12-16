@@ -1,15 +1,27 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  CircleDollarSign,
+  ClipboardList,
+  FileText,
+  FolderOpen,
+  History,
+  LayoutGrid,
   Loader2,
   Pencil,
   RefreshCw,
   Trash2,
+  Truck,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import { confirmTransactionStage } from "./confirmTransactionStage";
+import { HubHero, HubSurface } from "./HubLayout";
+import { ManualStatusChangeModal } from "./ManualStatusChangeModal";
+import { TransactionCompanies } from "./TransactionCompanies";
 import { ProgressTracker } from "./ProgressTracker";
 import { TabNavigation } from "./TabNavigation";
 import { Button } from "./ui/button";
@@ -21,6 +33,7 @@ import { FinancialsTab } from "./FinancialsTab";
 import { ShipmentTab } from "./ShipmentTab";
 import { DocumentsTab } from "./DocumentsTab";
 import { ActivityLog } from "./ActivityLog";
+import { TransactionReportActions } from "../reports/TransactionReportActions";
 import {
   deleteTransaction,
   fetchClients,
@@ -29,28 +42,28 @@ import {
   updateTransaction,
   upsertShipment,
 } from "../lib/api";
-import type { TransactionOut } from "../lib/api";
+import type { ShipmentDetails, TransactionOut } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatCalendarDate } from "../lib/dateTime";
-import { getWorkflowStepIndex, getWorkflowStatusLabel, WORKFLOW_STEPS } from "../lib/workflowStatus";
+import { formatMoney } from "../lib/money";
+import { getCanonicalWorkflowStatus, getWorkflowStatusLabel, WORKFLOW_STEPS } from "../lib/workflowStatus";
+import "../styles/transaction-detail.css";
 
 interface TransactionDetailProps {
   onBack: () => void;
   backLabel: string;
 }
 
-type WorkspaceTab = "documents" | "shipment" | "financials";
 type ReferenceField = "rfq_number" | "client_po_number" | "supplier_po_number";
 
 const WORKSPACE_TABS = [
-  { id: "documents", label: "Documents" },
-  { id: "shipment", label: "Shipment" },
-  { id: "financials", label: "Financials" },
-];
-
-const SHIPPING_STEP_INDEX = WORKFLOW_STEPS.findIndex(
-  (step) => step.id === "shipment-clearance-delivery",
-);
+  { id: "overview", label: "Overview", icon: LayoutGrid },
+  { id: "documents", label: "Documents", icon: FolderOpen },
+  { id: "shipment", label: "Shipment", icon: Truck },
+  { id: "financials", label: "Financials", icon: CircleDollarSign },
+  { id: "activity", label: "Activity", icon: History },
+] as const;
+type WorkspaceTab = typeof WORKSPACE_TABS[number]["id"];
 
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
@@ -60,30 +73,33 @@ function formatReceivedDate(value?: string | null) {
   return formatCalendarDate(value, "Not recorded");
 }
 
-export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps) {
+export function TransactionDetail(props: TransactionDetailProps) {
   const { id } = useParams();
+  return <TransactionRecord key={id} transactionId={Number(id)} {...props} />;
+}
+
+function TransactionRecord({ onBack, backLabel, transactionId }: TransactionDetailProps & { transactionId: number }) {
   const { user } = useAuth();
-  const transactionId = Number(id);
+  const location = useLocation();
   const hasValidTransactionId = Number.isInteger(transactionId) && transactionId > 0;
   const [transaction, setTransaction] = useState<TransactionOut | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [currentProgressStep, setCurrentProgressStep] = useState(0);
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("documents");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(
+    () => WORKSPACE_TABS.find((tab) => tab.id === location.state?.transactionTab)?.id ?? "overview",
+  );
+  const [openUpload, setOpenUpload] = useState(false);
+  const [overriding, setOverriding] = useState(false);
   const [clientName, setClientName] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [loadRequestKey, setLoadRequestKey] = useState(0);
+  const [activityRevision, setActivityRevision] = useState(0);
   const [referenceEditor, setReferenceEditor] = useState<{
     field: ReferenceField;
     label: string;
   } | null>(null);
   const [referenceValue, setReferenceValue] = useState("");
-
-  const applyTransaction = useCallback((data: TransactionOut) => {
-    setTransaction(data);
-    setCurrentProgressStep(getWorkflowStepIndex(data.status));
-  }, []);
 
   useEffect(() => {
     if (!hasValidTransactionId) {
@@ -112,7 +128,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
         return;
       }
 
-      applyTransaction(transactionResult.value);
+      setTransaction(transactionResult.value);
       if (clientResult.status === "fulfilled") {
         const client = clientResult.value.items.find(
           (item) => item.id === transactionResult.value.client_id,
@@ -125,50 +141,46 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
     return () => {
       cancelled = true;
     };
-  }, [applyTransaction, hasValidTransactionId, loadRequestKey, transactionId]);
+  }, [hasValidTransactionId, loadRequestKey, transactionId]);
 
   const reload = useCallback(async () => {
     if (!hasValidTransactionId) throw new Error("Invalid transaction ID.");
     const data = await fetchTransaction(transactionId);
-    applyTransaction(data);
-  }, [applyTransaction, hasValidTransactionId, transactionId]);
+    setTransaction(data);
+  }, [hasValidTransactionId, transactionId]);
 
   const handleTrackerAdvance = async (nextIndex: number) => {
     if (!hasValidTransactionId) throw new Error("Invalid transaction ID.");
     const nextStatus = WORKFLOW_STEPS[nextIndex];
     if (!nextStatus) throw new Error("Invalid workflow stage.");
-
-    const updated = await updateTransaction(transactionId, {
-      status: nextStatus.id,
-      status_reason: `Advanced through the workflow tracker to ${nextStatus.label}.`,
-    });
-    applyTransaction(updated);
+    await saveStatus(nextStatus.id, `Advanced through the workflow tracker to ${nextStatus.label}.`);
   };
 
-  const handleShipmentConfirmed = async (payload: {
-    leadTime?: string;
-    trackingNumber?: string;
-    shippedDate?: string;
-    etaDate?: string;
-  }) => {
-    if (!hasValidTransactionId || pendingAction) return;
+  const saveStatus = async (status: string, reason: string) => {
+    if (pendingAction) throw new Error("Wait for the current change to finish.");
+    setPendingAction("workflow");
+    try {
+      const updated = await updateTransaction(transactionId, {
+        status,
+        status_reason: reason,
+      });
+      setTransaction((current) => current?.id === transactionId ? updated : current);
+      setActivityRevision((revision) => revision + 1);
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const saveShipment = async (changes: Partial<ShipmentDetails>) => {
+    if (pendingAction) throw new Error("Wait for the current change to finish.");
     setPendingAction("shipment");
     setActionError(null);
 
     try {
-      const result = await upsertShipment(transactionId, {
-        lead_time_days: payload.leadTime ? Number(payload.leadTime) : undefined,
-        tracking_number: payload.trackingNumber,
-        shipped_date: payload.shippedDate,
-        eta_date: payload.etaDate,
-      });
-      const nextStatus = result.status || transaction?.status || "shipment-clearance-delivery";
-      setTransaction((current) => current ? { ...current, status: nextStatus } : current);
-      setCurrentProgressStep(getWorkflowStepIndex(nextStatus));
-    } catch (error) {
-      const message = getErrorMessage(error, "Shipment details could not be saved.");
-      setActionError(message);
-      toast.error("Shipment not confirmed", { description: message });
+      const { status, shipment } = await upsertShipment(transactionId, changes);
+      setTransaction((current) => current?.id === transactionId ? { ...current, status } : current);
+      setActivityRevision((revision) => revision + 1);
+      return shipment;
     } finally {
       setPendingAction(null);
     }
@@ -216,6 +228,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
       await updateRefs(transactionId, payload);
       setTransaction((current) => current ? { ...current, [field]: normalizedValue || null } : current);
       setReferenceEditor(null);
+      setActivityRevision((revision) => revision + 1);
       toast.success(`${label} updated`);
     } catch (error) {
       const message = getErrorMessage(error, `${label} could not be updated.`);
@@ -246,9 +259,9 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
     }
   };
 
-  if (loading) {
+  if (loading || (transaction && transaction.id !== transactionId)) {
     return (
-      <div aria-busy="true" aria-label="Loading transaction" className="space-y-6">
+      <div aria-busy="true" aria-label="Loading transaction" className="hub-panel space-y-6">
         <Button type="button" variant="ghost" onClick={onBack}>
           <ArrowLeft aria-hidden="true" />
           {backLabel}
@@ -270,7 +283,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
 
   if (loadError || !transaction) {
     return (
-      <div className="space-y-6">
+      <div className="hub-panel space-y-6">
         <Button type="button" variant="ghost" onClick={onBack}>
           <ArrowLeft aria-hidden="true" />
           {backLabel}
@@ -304,8 +317,6 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
     );
   }
 
-  const isShipmentConfirmed =
-    SHIPPING_STEP_INDEX !== -1 && currentProgressStep >= SHIPPING_STEP_INDEX;
   const isInvoiceCreated = Boolean(
     transaction.quickbooks_invoice_id || transaction.quickbooks_invoice_status === "succeeded",
   );
@@ -320,7 +331,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
     { field: "supplier_po_number", label: "Supplier PO number", value: transaction.supplier_po_number },
   ];
 
-  const renderActiveTab = () => {
+  const renderWorkspace = () => {
     if (activeTab === "financials") {
       return (
         <div className="space-y-5">
@@ -353,196 +364,179 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
       );
     }
 
-    if (activeTab === "shipment") {
-      if (isShipmentConfirmed) {
-        return (
-          <div className="rounded-md border border-[var(--color-success)] bg-[var(--color-success-soft)] p-5 text-[var(--color-success)]">
-            <div className="flex items-start gap-3">
-              <CheckCircle2 aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-              <div>
-                <p className="font-semibold">Shipment confirmed</p>
-                <p className="mt-1 text-sm leading-5">
-                  Shipment details are recorded and the workflow has reached Shipment &amp; Delivery.
-                </p>
-              </div>
-            </div>
-          </div>
-        );
-      }
+    return (
+      <DocumentsTab
+        openUpload={openUpload}
+        key={transactionId}
+        transactionId={transactionId}
+        onDocumentsChanged={(category, poNumber) => {
+          setActivityRevision((revision) => revision + 1);
+          if (!poNumber || (category !== "client-po" && category !== "supplier-po")) return;
+          const field = category === "client-po" ? "client_po_number" : "supplier_po_number";
+          setTransaction((current) => current?.id === transactionId ? { ...current, [field]: poNumber } : current);
+        }}
+      />
+    );
+  };
 
-      return (
-        <div aria-busy={pendingAction === "shipment"} className="space-y-3">
-          {pendingAction === "shipment" ? (
-            <div className="flex items-center gap-2 rounded-md border border-[var(--color-warning)] bg-[var(--color-warning-soft)] p-3 text-sm font-medium text-[var(--color-warning-foreground)]">
-              <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
-              Saving shipment details and updating workflow status...
-            </div>
-          ) : null}
-          <div className={pendingAction === "shipment" ? "pointer-events-none opacity-60" : undefined}>
-            <ShipmentTab onShipmentConfirmed={handleShipmentConfirmed} />
-          </div>
-        </div>
-      );
-    }
-
-    return <DocumentsTab transactionId={transactionId} />;
+  const overview = activeTab === "overview";
+  const amount = transaction.client_po_amount ?? transaction.client_quote_amount;
+  const changeTab = (tab: WorkspaceTab, upload = false) => {
+    setOpenUpload(upload);
+    setActiveTab(tab);
   };
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-4">
-        <Button type="button" variant="ghost" onClick={onBack}>
-          <ArrowLeft aria-hidden="true" />
-          {backLabel}
-        </Button>
-
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-              Transaction <span data-numeric="true">#{transaction.id}</span>
-            </p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-3xl">
-              {transaction.item_description || "Untitled transaction"}
-            </h1>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {clientName ?? `Client #${transaction.client_id}`}
-            </p>
-          </div>
-
-          {user?.role === "admin" && !hasProtectedQuickBooksHistory ? (
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={pendingAction !== null}
-              onClick={() => void handleDelete()}
-              className="w-full sm:w-auto"
-            >
-              {pendingAction === "delete" ? (
-                <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
-              ) : (
-                <Trash2 aria-hidden="true" />
-              )}
-              {pendingAction === "delete" ? "Deleting..." : "Delete transaction"}
+    <>
+      <HubHero
+        title={transaction.item_description || "Untitled transaction"}
+        artwork="rotor"
+        className="tx-hero"
+        eyebrow={(
+          <>
+            <button type="button" className="inline-flex items-center gap-2 hover:underline" onClick={onBack}>
+              <ArrowLeft aria-hidden size={16} />{backLabel}
+            </button>
+            <span aria-hidden>/</span>
+            <span><span className="sr-only">Transaction </span>#{transaction.id}</span>
+          </>
+        )}
+        actions={(
+          <>
+            {overview && (
+              <Button type="button" variant="outline" onClick={() => changeTab("documents", true)}>
+                <Upload aria-hidden /> Upload document
+              </Button>
+            )}
+            <Button type="button" disabled={pendingAction !== null} onClick={() => setOverriding(true)}>
+              <Pencil aria-hidden /> Update status
             </Button>
-          ) : null}
-        </div>
-      </header>
-
-      {actionError ? (
-        <div
-          role="alert"
-          className="flex items-start gap-3 rounded-md border border-destructive bg-[var(--color-destructive-soft)] p-4 text-destructive"
-        >
-          <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <div>
-            <p className="text-sm font-semibold">Action not completed</p>
-            <p className="mt-1 text-sm leading-5">{actionError}</p>
-          </div>
-        </div>
-      ) : null}
-
-      <section aria-labelledby="transaction-summary-title" className="rounded-lg border border-border bg-card p-4 shadow-[var(--shadow-card)] sm:p-5">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <h2 id="transaction-summary-title" className="text-base font-semibold text-foreground">
-            Transaction summary
-          </h2>
-          <span className="inline-flex w-fit items-center rounded-full border border-[var(--color-accent-border)] bg-accent px-2.5 py-1 text-xs font-semibold text-accent-foreground">
-            {getWorkflowStatusLabel(transaction.status)}
-          </span>
-        </div>
-
-        <dl className="mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-2 xl:grid-cols-4">
-          <div>
-            <dt className="text-xs font-medium uppercase tracking-[0.06em] text-muted-foreground">Client</dt>
-            <dd className="mt-1 text-sm font-medium text-foreground">
-              {clientName ?? `Client #${transaction.client_id}`}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs font-medium uppercase tracking-[0.06em] text-muted-foreground">RFQ received</dt>
-            <dd data-numeric="true" className="mt-1 text-sm font-medium text-foreground">
-              {formatReceivedDate(transaction.date_received)}
-            </dd>
-          </div>
-
-          {referenceRows.map(({ field, label, value }) => {
-            const actionKey = `reference-${field}`;
-            return (
-              <div key={field}>
-                <dt className="text-xs font-medium uppercase tracking-[0.06em] text-muted-foreground">
-                  {label}
-                </dt>
-                <dd className="mt-1 flex min-h-8 items-center gap-2 text-sm font-medium text-foreground">
-                  <span className="min-w-0 truncate" title={value || undefined}>{value || "Not recorded"}</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={pendingAction !== null}
-                    aria-label={`Edit ${label}`}
-                    onClick={() => openReferenceEditor(field, label, value)}
-                  >
-                    {pendingAction === actionKey ? (
-                      <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
-                    ) : (
-                      <Pencil aria-hidden="true" />
-                    )}
-                    Edit
-                  </Button>
-                </dd>
-              </div>
-            );
-          })}
-
-          <div className="sm:col-span-2 xl:col-span-3">
-            <dt className="text-xs font-medium uppercase tracking-[0.06em] text-muted-foreground">Description</dt>
-            <dd className="mt-1 text-sm leading-5 text-foreground">
-              {transaction.item_description || "No description recorded."}
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      <ProgressTracker
-        currentStepIndex={currentProgressStep}
-        isShipmentConfirmed={isShipmentConfirmed}
-        onStepAdvance={handleTrackerAdvance}
+          </>
+        )}
       />
-
-      <div className="grid grid-cols-1 gap-6 2xl:grid-cols-3">
-        <section aria-labelledby="transaction-workspace-title" className="overflow-hidden rounded-lg border border-border bg-card shadow-[var(--shadow-card)] 2xl:col-span-2">
-          <div className="border-b border-border px-4 py-4 sm:px-5">
-            <h2 id="transaction-workspace-title" className="text-base font-semibold text-foreground">
-              Transaction workspace
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Manage the documents, fulfillment details, and financial record for this transaction.
-            </p>
+      <TabNavigation
+        panelId="transaction-space"
+        tabs={WORKSPACE_TABS}
+        activeTab={activeTab}
+        onTabChange={changeTab}
+        completedTabs={{ financials: isInvoiceCreated }}
+        ariaLabel="Transaction workspace sections"
+      />
+      <HubSurface>
+        {actionError && (
+          <div role="alert" className="mb-3 flex items-start gap-3 rounded-md border border-destructive bg-[var(--color-destructive-soft)] p-4 text-destructive">
+            <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <div>
+              <p className="text-sm font-semibold">Action not completed</p>
+              <p className="mt-1 text-sm leading-5">{actionError}</p>
+            </div>
           </div>
-          <div className="px-4 pt-2 sm:px-5">
-            <TabNavigation
-              tabs={WORKSPACE_TABS}
-              activeTab={activeTab}
-              onTabChange={(tabId) => setActiveTab(tabId as WorkspaceTab)}
-              completedTabs={{ shipment: isShipmentConfirmed, financials: isInvoiceCreated }}
-              ariaLabel="Transaction workspace sections"
+        )}
+        <div
+          id="transaction-space"
+          role="tabpanel"
+          tabIndex={0}
+          aria-labelledby={`transaction-space-${activeTab}`}
+          className="hub-grid tx-layout"
+          data-view={activeTab}
+        >
+          {overview && (
+            <ProgressTracker status={transaction.status} disabled={pendingAction !== null} onStepAdvance={handleTrackerAdvance} />
+          )}
+          {(activeTab === "documents" || activeTab === "financials") && (
+            <div className="hub-panel tx-workspace">{renderWorkspace()}</div>
+          )}
+          {(overview || activeTab === "shipment") && (
+            <div className="hub-panel tx-carrier">
+              <ShipmentTab
+                transactionId={transactionId}
+                status={transaction.status}
+                disabled={pendingAction !== null}
+                onSave={saveShipment}
+                onOpen={overview ? () => changeTab("shipment") : undefined}
+              />
+            </div>
+          )}
+          {(overview || activeTab === "activity") && (
+            <ActivityLog
+              key={activityRevision}
+              transactionId={transactionId}
+              onViewAll={overview ? () => changeTab("activity") : undefined}
             />
-          </div>
-          <div
-            role="tabpanel"
-            tabIndex={0}
-            aria-label={`${WORKSPACE_TABS.find((tab) => tab.id === activeTab)?.label} workspace`}
-            className="min-h-72 p-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-ring-soft)] sm:p-5"
-          >
-            {renderActiveTab()}
-          </div>
-        </section>
-
-        <aside aria-label="Transaction activity">
-          <ActivityLog transactionId={transactionId} />
-        </aside>
-      </div>
-
+          )}
+          <aside className="hub-grid tx-context" aria-label="Transaction summary">
+            {activeTab !== "financials" && (
+              <TransactionCompanies
+                transactionId={transactionId}
+                clientId={transaction.client_id}
+                clientName={clientName}
+                onLinkSupplier={() => changeTab("financials")}
+              />
+            )}
+            <section className="hub-panel tx-order" aria-labelledby="transaction-summary-title">
+              <h2 id="transaction-summary-title" className="tx-heading"><ClipboardList aria-hidden />Order details</h2>
+              <dl className="mt-3 divide-y">
+                {!overview && <div><dt>Status</dt><dd>{getWorkflowStatusLabel(transaction.status)}</dd></div>}
+                {activeTab === "financials" && <div><dt>Client</dt><dd>{clientName ?? `Client #${transaction.client_id}`}</dd></div>}
+                <div>
+                  <dt>{transaction.client_po_amount == null && amount != null ? "Client proposal" : "Client PO value"}</dt>
+                  <dd className={amount != null ? "tx-amount" : undefined}>
+                    {amount != null ? formatMoney(amount, transaction.client_quote_currency) : "Not recorded"}
+                  </dd>
+                </div>
+                <div><dt>RFQ received</dt><dd>{formatReceivedDate(transaction.date_received)}</dd></div>
+                {referenceRows.map(({ field, label, value }) => (
+                  <div key={field}>
+                    <dt>{label}</dt>
+                    <dd>
+                      <span>{value || "Not recorded"}</span>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        disabled={pendingAction !== null}
+                        aria-label={`Edit ${label}`}
+                        title={`Edit ${label}`}
+                        onClick={() => openReferenceEditor(field, label, value)}
+                      >
+                        {pendingAction === `reference-${field}` ? (
+                          <Loader2 aria-hidden className="animate-spin motion-reduce:animate-none" />
+                        ) : <Pencil aria-hidden />}
+                      </Button>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+            <section className="hub-panel tx-report space-y-4" aria-labelledby="transaction-report-title">
+              <h2 id="transaction-report-title" className="tx-heading"><FileText aria-hidden />Management report</h2>
+              <TransactionReportActions transactionId={transactionId} disabled={pendingAction !== null} />
+              {user?.role === "admin" && !hasProtectedQuickBooksHistory && (
+                <div className="border-t pt-4">
+                  <Button type="button" variant="outline" className="text-destructive"
+                    disabled={pendingAction !== null} onClick={() => void handleDelete()}>
+                    {pendingAction === "delete" ? (
+                      <Loader2 aria-hidden className="animate-spin motion-reduce:animate-none" />
+                    ) : <Trash2 aria-hidden />}
+                    {pendingAction === "delete" ? "Deleting..." : "Delete transaction"}
+                  </Button>
+                </div>
+              )}
+            </section>
+          </aside>
+        </div>
+      </HubSurface>
+      <ManualStatusChangeModal
+        isOpen={overriding}
+        onClose={() => setOverriding(false)}
+        currentStatus={getCanonicalWorkflowStatus(transaction.status)}
+        onSubmit={async ({ newStatus, reason }) => {
+          if (!confirmTransactionStage(newStatus)) return;
+          await saveStatus(newStatus, reason);
+          setOverriding(false);
+          toast.success("Transaction status updated");
+        }}
+      />
       <Dialog
         open={referenceEditor !== null}
         onOpenChange={(open) => {
@@ -577,6 +571,6 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

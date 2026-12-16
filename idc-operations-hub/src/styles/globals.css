@@ -1,4 +1,9 @@
-@import "@fontsource-variable/ibm-plex-sans";
+@font-face {
+  font-family: "Urbanist";
+  src: url("/hub/urbanist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
 
 @tailwind base;
 @tailwind components;
@@ -8,33 +13,33 @@
   color-scheme: light;
 
   --font-size: 16px;
-  --font-sans: "IBM Plex Sans Variable", "IBM Plex Sans", sans-serif;
+  --font-sans: "Urbanist", system-ui, sans-serif;
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
-  --radius: 0.625rem;
+  --radius: 0.95rem;
 
   /* Logo-derived primitives. */
-  --idc-charcoal: oklch(0.275 0.003 345.5);
-  --idc-paper: oklch(0.973 0.007 88.6);
+  --idc-charcoal: #2b292b;
+  --idc-paper: #f6f4ee;
   --idc-red: oklch(0.625 0.217 28.6);
   --idc-amber: oklch(0.786 0.14 70);
 
-  /* Complete semantic colors remain the single OKLCH source of truth. */
+  /* Complete semantic colors remain the shared source of truth. */
   --color-background: var(--idc-paper);
   --color-foreground: var(--idc-charcoal);
-  --color-card: oklch(0.986 0.006 84.6);
+  --color-card: #fffefa;
   --color-card-foreground: var(--idc-charcoal);
   --color-popover: oklch(0.99 0.004 84.6);
   --color-popover-foreground: var(--idc-charcoal);
-  --color-primary: oklch(0.502 0.18 23.9);
+  --color-primary: #b62426;
   --color-primary-hover: oklch(0.455 0.165 23.5);
   --color-primary-foreground: oklch(0.986 0.006 84.6);
   --color-secondary: oklch(0.948 0.012 79.8);
   --color-secondary-hover: oklch(0.921 0.014 78.3);
   --color-secondary-foreground: oklch(0.355 0.006 67.7);
   --color-muted: oklch(0.921 0.014 78.3);
-  --color-muted-foreground: oklch(0.455 0.006 67.7);
+  --color-muted-foreground: #6c6561;
   --color-accent: oklch(0.945 0.021 28.3);
   --color-accent-hover: oklch(0.918 0.035 27.8);
   --color-accent-foreground: oklch(0.39 0.127 22);
@@ -43,8 +48,8 @@
   --color-destructive-hover: oklch(0.43 0.155 23.2);
   --color-destructive-foreground: oklch(0.986 0.006 84.6);
   --color-destructive-soft: oklch(0.945 0.021 28.3);
-  --color-border: oklch(0.808 0.018 76.1);
-  --color-input: oklch(0.62 0.014 75);
+  --color-border: #eae6de;
+  --color-input: #d6d0c7;
   --color-input-background: oklch(0.986 0.006 84.6);
   --color-switch-background: oklch(0.741 0.016 77);
   --color-ring: oklch(0.502 0.18 23.9);

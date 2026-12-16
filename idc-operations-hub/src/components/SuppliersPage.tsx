@@ -1,3 +1,4 @@
+import { HubHero, HubSurface } from "./HubLayout";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -65,32 +66,35 @@ export function SuppliersPage() {
         },
       ].sort((left, right) => left.name.localeCompare(right.name)),
     );
-    setSummary((current) => current ? { ...current, total_suppliers: current.total_suppliers + 1 } : current);
+    setSummary((current) =>
+      current ? { ...current, total_suppliers: current.total_suppliers + 1 } : current,
+    );
     toast.success(`${created.name} was added`);
   };
 
   return (
-    <div className="mx-auto w-full max-w-[96rem] space-y-6">
-      <header className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Procurement network</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Suppliers</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Maintain vendor records and compare sourcing activity.</p>
+    <>
+      <HubHero
+        title="Suppliers"
+        eyebrow="Procurement network"
+        artwork="ship"
+        actions={
+          <Button type="button" aria-label="Add supplier" onClick={() => setIsModalOpen(true)}>
+            <Plus aria-hidden="true" /> Add supplier
+          </Button>
+        }
+      />
+      <HubSurface>
+        <div className="hub-grid">
+          <SupplierKPICards summary={summary} suppliers={suppliers} loading={loading} />
+          <SuppliersTable suppliers={suppliers} loading={loading} error={error} />
         </div>
-        <Button type="button" onClick={() => setIsModalOpen(true)}>
-          <Plus aria-hidden="true" />
-          Add supplier
-        </Button>
-      </header>
-
-      <SupplierKPICards summary={summary} loading={loading} />
-      <SuppliersTable suppliers={suppliers} loading={loading} error={error} />
-
+      </HubSurface>
       <CreateSupplierModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleCreateSupplier}
       />
-    </div>
+    </>
   );
 }

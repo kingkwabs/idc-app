@@ -1,19 +1,14 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, Clock3 } from "lucide-react";
+import { AlertCircle, ArrowUpRight, Clock3, History } from "lucide-react";
 
-import { listActivity } from "../lib/api";
+import { listActivity, type ActivityEntry } from "../lib/api";
 import { formatEasternDateTime } from "../lib/dateTime";
+import { Button } from "./ui/button";
 import { Skeleton } from "./ui/skeleton";
 
 interface ActivityLogProps {
   transactionId: number;
-}
-
-interface ActivityItem {
-  id: number;
-  action: string;
-  details?: string;
-  created_at: string;
+  onViewAll?: () => void;
 }
 
 function errorMessage(error: unknown): string {
@@ -25,8 +20,19 @@ function formatAction(action: string): string {
   return label ? label.charAt(0).toUpperCase() + label.slice(1) : "Transaction updated";
 }
 
-export function ActivityLog({ transactionId }: ActivityLogProps) {
-  const [items, setItems] = useState<ActivityItem[]>([]);
+function activityProvenance(activity: ActivityEntry): string {
+  if (activity.source !== "server" && activity.source !== "user_note") {
+    return "Legacy record · Actor unverified";
+  }
+
+  const source = activity.source === "server" ? "Server event" : "Employee note";
+  const actor = activity.actor_name?.trim()
+    || (activity.actor_employee_id ? `Employee #${activity.actor_employee_id}` : "Actor not recorded");
+  return `${source} · ${actor}`;
+}
+
+export function ActivityLog({ transactionId, onViewAll }: ActivityLogProps) {
+  const [items, setItems] = useState<ActivityEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,15 +59,18 @@ export function ActivityLog({ transactionId }: ActivityLogProps) {
   }, [transactionId]);
 
   return (
-    <section aria-labelledby="activity-log-title" aria-busy={loading} className="overflow-hidden rounded-lg border bg-card shadow-[var(--shadow-card)]">
-      <header className="flex items-center justify-between gap-4 border-b bg-secondary px-5 py-4">
-        <div>
-          <h3 id="activity-log-title" className="text-base font-semibold tracking-tight text-foreground">Activity log</h3>
-          <p className="mt-0.5 text-sm text-muted-foreground">Recorded changes to this transaction.</p>
-        </div>
-        <span className="text-sm font-medium text-muted-foreground" aria-live="polite">
-          {loading ? "Loading" : error ? "Unavailable" : `${items.length} ${items.length === 1 ? "event" : "events"}`}
-        </span>
+    <section aria-labelledby="activity-log-title" aria-busy={loading} className="hub-panel tx-log">
+      <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 id="activity-log-title" className="tx-heading">
+          <History aria-hidden />{onViewAll ? "Recent activity" : "Activity log"}
+        </h2>
+        {onViewAll ? (
+          <Button type="button" size="sm" variant="ghost" onClick={onViewAll}>View all <ArrowUpRight aria-hidden /></Button>
+        ) : (
+          <span className="text-sm font-medium text-muted-foreground" aria-live="polite">
+            {loading ? "Loading" : error ? "Unavailable" : `${items.length} ${items.length === 1 ? "event" : "events"}`}
+          </span>
+        )}
       </header>
 
       {loading ? (
@@ -94,19 +103,22 @@ export function ActivityLog({ transactionId }: ActivityLogProps) {
         </div>
       ) : (
         <ol className="divide-y">
-          {items.map((activity) => (
-            <li key={activity.id} className="flex items-start gap-3 px-5 py-4">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full border bg-secondary text-muted-foreground">
+          {(onViewAll ? items.slice(0, 3) : items).map((activity) => (
+            <li key={activity.id} className="flex items-start gap-3 py-3">
+              <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground">
                 <Clock3 aria-hidden="true" className="size-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="break-words text-sm text-foreground">
+                <p className="text-sm text-foreground [overflow-wrap:anywhere]">
                   <span className="font-medium">{formatAction(activity.action)}</span>
                   {activity.details ? <span className="text-muted-foreground">: {activity.details}</span> : null}
                 </p>
-                <time dateTime={activity.created_at} className="mt-1 block text-xs text-muted-foreground">
-                  {formatEasternDateTime(activity.created_at, "Time unavailable")}
-                </time>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                  <span>{activityProvenance(activity)}</span>
+                  <time dateTime={activity.created_at}>
+                    {formatEasternDateTime(activity.created_at, "Time unavailable")}
+                  </time>
+                </div>
               </div>
             </li>
           ))}

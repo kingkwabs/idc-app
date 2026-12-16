@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  addActivity,
   addTransactionSupplier,
   createAssociatedCost,
   createAndLinkTransactionSupplier,
@@ -473,15 +472,6 @@ export function FinancialsTab({
       invalidateInvoicePreview();
 
       const followUpWarnings: string[] = [];
-      try {
-        await addActivity(transactionId, {
-          action: "financials-updated",
-          details: `client:${clientAmountValidation.value ?? ""}, supplier:${supplierAmountValidation.value ?? ""}`,
-        });
-      } catch (error: unknown) {
-        followUpWarnings.push(getErrorMessage(error, "The activity log could not be updated."));
-      }
-
       try {
         await onAmountsSaved?.();
       } catch (error: unknown) {

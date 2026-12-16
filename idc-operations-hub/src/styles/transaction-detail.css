@@ -1,0 +1,291 @@
+.tx-hero .hub-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tx-hero .hub-heading h1 {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.tx-layout {
+  grid-template-columns: minmax(0, 2fr) minmax(350px, 1fr);
+  align-items: start;
+}
+
+.tx-layout :is(.hub-panel, .tx-context) {
+  min-width: 0;
+}
+
+.tx-layout[data-view="overview"] {
+  align-items: stretch;
+}
+
+.tx-layout[data-view="overview"] .tx-context {
+  display: contents;
+}
+
+.tx-layout[data-view="overview"] .tx-companies {
+  grid-area: 1 / 2;
+}
+
+.tx-layout[data-view="overview"] .tx-order {
+  grid-area: 2 / 2;
+}
+
+.tx-layout[data-view="overview"] .tx-report {
+  grid-area: 3 / 2;
+}
+
+.tx-layout[data-view="financials"] > * {
+  grid-column: 1 / -1;
+}
+
+.tx-layout[data-view="financials"] .tx-context {
+  grid-template-columns: inherit;
+}
+
+.tx-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: clamp(18px, 1.4vw, 21px);
+  font-weight: 560;
+  line-height: 1.3;
+  letter-spacing: -.035em;
+}
+
+.tx-heading svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.7;
+  color: var(--color-muted-foreground);
+}
+
+.tx-workflow, .tx-shipment, .tx-shipment-summary {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.tx-current-step {
+  font-size: clamp(26px, 2.25vw, 36px);
+  font-weight: 460;
+  line-height: 1.12;
+  letter-spacing: -.05em;
+}
+
+.tx-phases {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+}
+
+.tx-phases [data-stage] {
+  height: 10px;
+  flex: 1;
+  border-radius: 3px;
+  background: #ede9e3;
+}
+
+.tx-phases [data-stage="done"] {
+  background: #9bcf96;
+}
+
+.tx-phases [data-stage="current"] {
+  background: var(--hub-amber);
+}
+
+.tx-phases > :has([data-stage="current"]) {
+  font-weight: 600;
+  color: var(--color-foreground);
+}
+
+.tx-advance {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
+
+.tx-stage {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 16px;
+}
+
+.tx-stage > span {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  font-size: 13px;
+}
+
+.tx-stage[aria-current] { background: #fbefdb; }
+.tx-stage[aria-current] > span { background: var(--hub-amber); }
+
+.tx-company {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto 1fr auto;
+  gap: 14px;
+  overflow-wrap: anywhere;
+  padding-block: 16px;
+  letter-spacing: -.015em;
+}
+
+.tx-company > span, .tx-company > svg {
+  display: grid;
+  place-items: center;
+  width: 47px;
+  height: 47px;
+  border-radius: 50%;
+}
+
+.tx-company > svg {
+  width: 35px;
+  height: 35px;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+}
+
+.tx-company:hover > svg { background: var(--color-secondary); }
+
+.tx-order dl > div, .tx-order dd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tx-order dl > div {
+  justify-content: space-between;
+  min-height: 53px;
+  padding-block: 8px;
+  font-size: 14px;
+}
+
+.tx-layout dt {
+  color: var(--color-muted-foreground);
+}
+
+.tx-order dt { flex-shrink: 0; }
+
+.tx-order dd {
+  font-weight: 500;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.tx-order dd.tx-amount {
+  font-size: clamp(20px, 1.55vw, 26px);
+  letter-spacing: -.04em;
+  font-weight: 460;
+}
+
+.tx-layout[data-view="overview"] .tx-carrier,
+.tx-shipment, .tx-shipment-summary, .tx-dispatch {
+  flex: 1;
+}
+
+.tx-layout[data-view="overview"] .tx-carrier {
+  display: flex;
+}
+
+.tx-dispatch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 210px;
+  border-radius: 25px;
+  background: linear-gradient(125deg, #faf6ef, #f6e9d5);
+  padding: clamp(18px, 2vw, 30px);
+  overflow-wrap: anywhere;
+}
+
+.tx-dispatch dt {
+  font-size: 14px;
+}
+
+.tx-dispatch dd:first-of-type {
+  font-size: clamp(26px, 2.65vw, 40px);
+  line-height: 1.15;
+  letter-spacing: -.05em;
+  margin: 10px 0 20px;
+}
+
+.tx-dispatch img {
+  width: 44%;
+  max-height: 175px;
+  object-fit: contain;
+  filter: hue-rotate(192deg) saturate(1.2);
+}
+
+@media (max-width: 980px) {
+  .tx-layout { grid-template-columns: minmax(0, 1fr); }
+  .tx-layout[data-view="overview"] :is(.tx-companies, .tx-order, .tx-report) { grid-area: auto; }
+  .tx-layout[data-view="overview"] .tx-carrier { order: 1; }
+  .tx-layout[data-view="overview"] .tx-order { order: 2; }
+  .tx-layout[data-view="overview"] .tx-log { order: 3; }
+  .tx-layout[data-view="overview"] .tx-report { order: 4; }
+}
+
+@media (max-width: 540px) {
+  .tx-order dl > div { flex-wrap: wrap; }
+  .tx-order dd { margin-inline-start: auto; }
+  .tx-phases { gap: 4px; font-size: 11px; letter-spacing: -.03em; }
+  .tx-dispatch { min-height: 164px; border-radius: 20px; }
+  .tx-dispatch img { width: 35%; }
+  .tx-company { gap: 10px; }
+}
+
+/* The overview has two hero actions. Reserve the middle column for the rotor. */
+@media (min-width: 641px) and (max-width: 1030px) {
+  .tx-hero .hub-actions { max-width: 36%; }
+  .tx-hero .hub-art { width: min(22vw, 190px); }
+}
+
+@media (max-width: 640px) {
+  .tx-hero.hub-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 30%;
+    align-items: center;
+    row-gap: 12px;
+  }
+  .tx-hero.hub-hero.with-art .hub-heading { max-width: none; }
+  .tx-hero .hub-art {
+    position: static;
+    transform: none;
+    width: 100%;
+    max-height: 105px;
+  }
+  .tx-hero .hub-actions { grid-column: 1 / -1; }
+  .tx-hero .hub-actions [data-slot="button"] { flex-grow: 1; }
+}
+
+@media (max-width: 376px) {
+  .tx-hero .hub-actions [data-slot="button"] {
+    gap: 4px;
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+}
+
+.tx-layout[data-view="financials"] [data-slot="badge"] {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tx-layout[data-view="financials"] .grid > :has(> select) { min-width: 0; }

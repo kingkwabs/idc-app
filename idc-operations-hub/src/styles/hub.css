@@ -1,0 +1,402 @@
+:root {
+  --hub-gap: 12px;
+  --hub-pad: clamp(18px, 2vw, 32px);
+  --hub-radius: clamp(24px, 2.6vw, 38px);
+  --hub-amber: #ffb34d;
+  --hub-margin: clamp(24px, 3.1vw, 70px);
+  --hub-sky: linear-gradient(115deg, #27262a, #49464a 56%, #887565 140%);
+}
+
+.hub-shell,
+.hub-signin {
+  background: var(--hub-sky);
+  background-size: 100% 440px;
+}
+.hub-signin {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  background-size: cover;
+}
+.hub-header,
+.hub-hero {
+  padding-inline: var(--hub-margin);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.hub-header {
+  min-height: 78px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+}
+.hub-header > a {
+  justify-self: start;
+}
+.hub-brand {
+  display: inline-flex;
+  align-items: end;
+  font-size: 23px;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  gap: 5px;
+}
+.hub-brand svg {
+  width: 43px;
+}
+.hub-tools,
+.hub-nav,
+.hub-tool,
+.hub-nav a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 100px;
+  font-weight: 500;
+  font-size: 14px;
+}
+.hub-tools {
+  grid-column: 3;
+  justify-self: end;
+}
+.hub-tool {
+  height: 42px;
+  min-width: 42px;
+  background: #ffffff08;
+  border: 1px solid #ffffff55;
+}
+.hub-tool:has(span) {
+  padding: 0 15px;
+}
+.hub-account {
+  background: #392d2c70;
+  border-color: #ffffffac;
+}
+.hub-nav {
+  gap: 2px;
+  background: #ffffff24;
+  box-shadow: inset 0 0 0 1px #ffffff22;
+  padding: 5px;
+}
+.hub-nav a {
+  padding: 11px clamp(14px, 1.45vw, 24px);
+}
+.hub-tool:hover,
+.hub-nav a:hover {
+  background: #ffffff25;
+}
+.hub-nav a.active {
+  color: var(--foreground);
+  background: var(--card);
+  font-weight: 600;
+}
+.hub-header :focus-visible,
+.hub-tabs button:focus-visible {
+  outline: 3px solid var(--hub-amber);
+  outline-offset: 2px;
+}
+.hub-hero {
+  position: relative;
+  min-height: 180px;
+  padding-block: 23px 34px;
+}
+.hub-heading {
+  min-width: 0;
+  z-index: 1;
+}
+.hub-hero.with-art .hub-heading {
+  max-width: 38%;
+}
+.hub-hero h1 {
+  font-weight: 500;
+  font-size: clamp(38px, 3.75vw, 60px);
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+.hub-eyebrow {
+  color: #f2ede9;
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+.hub-art {
+  width: min(23vw, 270px);
+  max-height: 100%;
+  object-fit: contain;
+  position: absolute;
+  left: 50%;
+  top: 49%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.hub-art-ship,
+.hub-art-fan {
+  filter: hue-rotate(192deg) saturate(1.2);
+}
+.hub-art-rotor {
+  width: 190px;
+}
+.hub-actions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 10px;
+}
+.hub-actions [data-slot="button"] {
+  min-height: 46px;
+  font-size: 15px;
+}
+.hub-surface {
+  background: var(--background);
+  padding: var(--hub-gap);
+  border-radius: calc(var(--hub-radius) + var(--hub-gap)) calc(var(--hub-radius) + var(--hub-gap)) 0 0;
+  min-height: calc(100dvh - 320px);
+  position: relative;
+}
+.hub-surface:not(.hub-tabs + *) {
+  min-height: calc(100dvh - 240px);
+}
+.hub-settings {
+  margin-top: 24px;
+  min-height: calc(100dvh - 100px) !important;
+}
+.hub-grid {
+  display: grid;
+  gap: var(--hub-gap);
+}
+.hub-panel {
+  min-width: 0;
+  background: var(--card);
+  padding: var(--hub-pad);
+  border-radius: var(--hub-radius);
+}
+.hub-tabs {
+  color: white;
+  padding-inline: max(5%, 58px);
+  display: flex;
+  align-items: end;
+  position: relative;
+  gap: 8px;
+}
+.hub-tabs > button {
+  flex: 1 1 0;
+  min-width: 0;
+  position: relative;
+  border-radius: 24px 24px 0 0;
+  min-height: 52px;
+  padding: 8px 14px;
+  background: #ffffff14;
+  backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 500;
+  gap: 10px;
+}
+.hub-tabs > button:hover {
+  background-color: #ffffff2c;
+}
+.hub-tabs > button > span {
+  font-size: 13px;
+  min-width: 26px;
+  padding: 2px 7px;
+  background: #ffffff22;
+  border-radius: 16px;
+}
+.hub-tabs > button:is([aria-selected="true"], [aria-pressed="true"]) {
+  background: var(--background);
+  color: var(--foreground);
+  min-height: 63px;
+  font-weight: 650;
+  z-index: 1;
+  backdrop-filter: none;
+}
+.hub-tabs > button:is([aria-selected="true"], [aria-pressed="true"]) > span {
+  background: #e8e4de;
+}
+.hub-tabs > button:is([aria-selected="true"], [aria-pressed="true"])::before,
+.hub-tabs > button:is([aria-selected="true"], [aria-pressed="true"])::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 20px;
+  height: 20px;
+  background: radial-gradient(circle at 0 0, transparent 19px, var(--background) 20px);
+  right: 100%;
+  pointer-events: none;
+}
+.hub-tabs > button:is([aria-selected="true"], [aria-pressed="true"])::after {
+  left: 100%;
+  right: auto;
+  transform: scaleX(-1);
+}
+@media (max-width: 1023px) {
+  .hub-nav a {
+    padding: 10px 12px;
+  }
+  .hub-tool > span {
+    display: none;
+  }
+  .hub-tool:has(span) {
+    padding: 0;
+  }
+  .hub-nav a svg {
+    display: none;
+  }
+  .hub-tabs {
+    padding-inline: 38px;
+  }
+  .hub-tabs > button {
+    font-size: 14px;
+    gap: 6px;
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 800px) {
+  :root {
+    --hub-gap: 8px;
+    --hub-margin: 18px;
+  }
+  .hub-header {
+    min-height: 68px;
+  }
+  .hub-brand {
+    font-size: 18px;
+  }
+  .hub-brand svg {
+    width: 35px;
+  }
+  .hub-nav {
+    position: fixed;
+    inset: auto 10px max(10px, env(safe-area-inset-bottom));
+    background: var(--card);
+    color: var(--foreground);
+    box-shadow: var(--shadow-popover);
+    z-index: 30;
+    max-width: 460px;
+    margin-inline: auto;
+  }
+  .hub-nav a {
+    flex-direction: column;
+    font-size: 12px;
+    gap: 3px;
+    flex: 1;
+    padding: 8px 0;
+  }
+  .hub-nav a.active {
+    background: var(--primary);
+    color: white;
+  }
+  .hub-nav a svg {
+    display: block;
+  }
+  .hub-shell:has(.hub-nav) .hub-surface {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  }
+  .hub-hero {
+    min-height: 150px;
+  }
+  .hub-hero h1 {
+    font-size: clamp(29px, 4.8vw, 38px);
+  }
+  .hub-eyebrow {
+    font-size: 14px;
+  }
+  .hub-actions [data-slot="button"] {
+    padding-inline: 14px;
+    font-size: 14px;
+  }
+  .hub-tabs {
+    padding-inline: 24px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 4px;
+  }
+  .hub-tabs > button {
+    min-width: max-content;
+    padding-inline: 14px;
+    border-radius: 18px 18px 0 0;
+  }
+  .hub-tabs > button:focus-visible {
+    outline-offset: -3px;
+  }
+}
+@media (max-width: 640px) {
+  .hub-hero {
+    align-items: start;
+    flex-direction: column;
+    padding-block: 18px;
+    gap: 18px;
+  }
+  .hub-hero.with-art .hub-heading {
+    max-width: 66%;
+  }
+  .hub-art {
+    width: 36%;
+    left: auto;
+    right: 8px;
+    top: 42%;
+    transform: translateY(-50%);
+  }
+  .hub-hero h1 {
+    font-size: clamp(28px, 8vw, 38px);
+  }
+  .hub-actions {
+    justify-content: start;
+  }
+  .hub-tabs {
+    padding-inline: 18px;
+  }
+  .hub-tab-count {
+    display: none;
+  }
+}
+@media print {
+  .hub-header,
+  .hub-tabs,
+  .hub-hero .hub-actions {
+    display: none;
+  }
+  .hub-shell {
+    background: white;
+  }
+}
+
+/* Keep every stage visible at phone widths, including activity and financials. */
+@media (max-width: 680px) {
+  .hub-tabs:not(.client-switcher) {
+    padding-inline: 7px;
+    gap: 2px;
+    overflow: visible;
+  }
+  .hub-tabs:not(.client-switcher) > button {
+    min-width: 0;
+    gap: 4px;
+    flex-direction: column;
+    border-radius: 14px 14px 0 0;
+    font-size: clamp(10px, 2.95vw, 14px);
+    padding-inline: 2px;
+  }
+  .hub-tabs:not(.client-switcher) > button > span {
+    display: inline;
+    min-width: 18px;
+    font-size: 11px;
+  }
+  .hub-tabs:not(.client-switcher) > button[aria-selected="true"]:first-child::before,
+  .hub-tabs:not(.client-switcher) > button[aria-selected="true"]:last-child::after,
+  .hub-tabs:not(.client-switcher) > button[aria-pressed="true"]:first-child::before,
+  .hub-tabs:not(.client-switcher) > button[aria-pressed="true"]:last-child::after {
+    display: none;
+  }
+  .hub-tabs + .hub-surface {
+    border-top-left-radius: 7px;
+    border-top-right-radius: 7px;
+  }
+}

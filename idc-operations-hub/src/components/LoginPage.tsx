@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { LoaderCircle, LockKeyhole } from "lucide-react";
 import { Link } from "react-router-dom";
+import { HubBrand } from "./HubLayout";
 import { ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { Alert, AlertDescription } from "./ui/alert";
@@ -45,37 +46,22 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   };
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-10 text-foreground sm:px-6">
-      <div aria-hidden="true" className="absolute inset-0">
-        <div className="absolute -left-24 top-12 h-72 w-72 rounded-full bg-primary/5 blur-3xl" />
-        <div className="absolute -right-28 bottom-0 h-96 w-96 rounded-full bg-muted blur-3xl" />
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-border to-transparent" />
-      </div>
-
-      <section className="relative grid w-full max-w-5xl items-center gap-12 lg:grid-cols-[1.1fr_0.9fr]">
-        <div className="hidden space-y-6 lg:block">
-          <img src="/idce_logo.avif" alt="IDC Energy" className="h-16 w-auto" />
-          <div className="max-w-lg space-y-3">
-            <p className="text-sm font-medium uppercase tracking-[0.2em] text-muted-foreground">
-              Operations hub
-            </p>
-            <h1 className="text-4xl font-semibold tracking-tight text-foreground">
-              Every order, supplier, and shipment in one trusted workspace.
-            </h1>
-            <p className="text-base leading-7 text-muted-foreground">
-              Sign in with your IDC Energy account to continue managing client operations.
-            </p>
-          </div>
+    <main className="hub-signin">
+      <section className="relative grid w-full max-w-5xl items-center gap-8 lg:grid-cols-[1.1fr_0.9fr]">
+        <div className="text-white">
+          <HubBrand />
+          <h2 className="mt-4 text-4xl font-medium tracking-tight sm:text-5xl">Operations hub</h2>
+          <img className="hub-art-fan hidden w-96 lg:block" src="/hub/fan.svg" alt="" />
         </div>
-
-        <Card className="border-border/80 bg-card/95 shadow-2xl shadow-foreground/10 backdrop-blur">
+        <Card className="rounded-[var(--hub-radius)] border-0 p-3">
           <CardHeader className="space-y-5">
-            <img src="/idce_logo.avif" alt="IDC Energy" className="h-12 w-auto lg:hidden" />
             <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-muted/60">
               <LockKeyhole aria-hidden="true" className="h-5 w-5 text-foreground" />
             </div>
             <div className="space-y-2">
-              <CardTitle as="h1" className="text-2xl tracking-tight">Welcome back</CardTitle>
+              <CardTitle as="h1" className="text-2xl tracking-tight">
+                Welcome back
+              </CardTitle>
               <CardDescription>Use your company email and password to sign in.</CardDescription>
             </div>
           </CardHeader>
@@ -123,17 +109,31 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
                 />
               </div>
 
-              <Button type="submit" size="lg" className="w-full" disabled={isSubmitting || !email || !password}>
+              <Button
+                type="submit"
+                size="lg"
+                className="w-full"
+                disabled={isSubmitting || !email || !password}
+              >
                 {isSubmitting && <LoaderCircle aria-hidden="true" className="animate-spin" />}
                 {isSubmitting ? "Signing in..." : "Sign in"}
               </Button>
             </form>
 
-            <nav aria-label="Legal" className="mt-6 flex justify-center gap-5 border-t border-border pt-5 text-xs text-muted-foreground">
-              <Link className="rounded-sm underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" to="/privacy-policy">
+            <nav
+              aria-label="Legal"
+              className="mt-6 flex justify-center gap-5 border-t border-border pt-5 text-xs text-muted-foreground"
+            >
+              <Link
+                className="rounded-sm underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                to="/privacy-policy"
+              >
                 Privacy Policy
               </Link>
-              <Link className="rounded-sm underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" to="/eula">
+              <Link
+                className="rounded-sm underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                to="/eula"
+              >
                 EULA
               </Link>
             </nav>

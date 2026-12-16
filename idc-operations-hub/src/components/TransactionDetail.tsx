@@ -343,6 +343,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
         <ShipmentTab
           transactionId={transactionId}
           status={transaction.status}
+          locked={transaction.shipment_locked}
           disabled={pendingAction !== null}
           onSave={saveShipment}
         />

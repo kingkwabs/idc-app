@@ -171,6 +171,11 @@ def test_shipment_and_report_use_same_record_when_tracking_changes_after_deliver
 	("commercial-arrangements", True, "commercial-arrangements"),
 	("on-hold", True, None),
 	("Cancelled", True, None),
+	("On hold pending approval", True, None),
+	("Customer canceled", True, None),
+	("Hold released", True, "Hold released"),
+	("Awaiting payment", True, "Awaiting payment"),
+	("Withholding tax", True, "Withholding tax"),
 ])
 def test_saving_shipment_respects_workflow_stage(client, transaction, stage, existing, expected):
 	assert login(client).status_code == 200
@@ -178,6 +183,7 @@ def test_saving_shipment_respects_workflow_stage(client, transaction, stage, exi
 		session.get(Transaction, 1).status = stage
 		if existing:
 			session.add(ShipmentInfo(transaction_id=1, tracking_number="Original", eta_date=date(2026, 12, 22)))
+	assert client.get("/api/transactions/1").get_json()["shipment_locked"] == (expected is None)
 	response = client.put("/api/transactions/1/shipment", headers=csrf_headers(client),
 		json={"tracking_number": "Updated", "eta_date": None})
 	report = client.get(REPORT).get_json()

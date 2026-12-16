@@ -30,9 +30,9 @@ beforeEach(() => {
   vi.mocked(toast.success).mockClear();
 });
 
-function openShipment(status = "shipment-clearance-delivery") {
+function openShipment(status = "shipment-clearance-delivery", locked = false) {
   const user = userEvent.setup();
-  render(<ShipmentTab transactionId={7} status={status} onSave={save} />);
+  render(<ShipmentTab transactionId={7} status={status} locked={locked} onSave={save} />);
   return user;
 }
 
@@ -138,7 +138,7 @@ it("accepts the new shipment write response even when status is null", async () 
 });
 
 it.each(["on-hold", "cancelled", "On hold pending approval"])("keeps the saved shipment read-only when %s", async (status) => {
-  openShipment(status);
+  openShipment(status, true);
   await screen.findByText("TN-82");
   expect(screen.getByText("Dec 10, 2026")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /edit shipment|confirm shipment|save/i })).toBeNull();
@@ -217,4 +217,9 @@ it("keeps an earlier ETA out of the request and reports concurrent date conflict
   expect((await screen.findByRole("alert")).textContent).toMatch(/saved shipment dates changed/);
   expect(field("Estimated arrival").value).toBe("2026-12-16");
   expect(save.mock.calls).toStrictEqual([[{ eta_date: "2026-12-16" }]]);
+});
+
+it("uses the server decision when a historic hold was released", async () => {
+  openShipment("Hold released", false);
+  expect(await screen.findByRole("button", { name: "Edit shipment" })).toBeTruthy();
 });

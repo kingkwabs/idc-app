@@ -15,6 +15,7 @@ it.each([
   (status, label) => {
     render(<ProgressTracker status={status} onStepAdvance={vi.fn()} />);
     expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.getByText(/select Change status/)).toBeTruthy();
     expect(screen.queryByText("RFQ from Client")).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   },

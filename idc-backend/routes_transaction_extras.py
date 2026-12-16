@@ -25,6 +25,7 @@ from schemas import (
 	SupplierQuoteCreate,
 	TransactionReferencesUpdate,
 )
+from workflow import shipment_locked
 from supplier_service import SupplierNameConflictError, create_supplier_record
 
 bp = Blueprint('transaction_extras', __name__, url_prefix='/api/transactions')
@@ -486,7 +487,7 @@ def upsert_shipment(trx_id: int):
 		if trx is None:
 			return jsonify({"error": "Not found"}), 404
 		stage = (trx.status or "").strip().lower()
-		if "cancel" in stage or "hold" in stage:
+		if shipment_locked(stage):
 			return jsonify({"error": "shipment_confirmation_blocked_by_status"}), 409
 		info = _current_shipment(session, trx_id)
 		updates = payload.model_dump(exclude_unset=True)

@@ -20,14 +20,15 @@ from schemas import TransactionCreate, TransactionOut, TransactionUpdate
 from auth_util import require_admin
 from activity_service import record_transaction_event
 from transaction_report import build_transaction_report
-from workflow import TERMINAL_TRANSACTION_STATUSES
+from workflow import TERMINAL_TRANSACTION_STATUSES, shipment_locked
 
 bp = Blueprint('transactions', __name__, url_prefix='/api/transactions')
 MAX_PAGE_SIZE = 100
 
 
 def _transaction_payload(transaction: Transaction) -> dict:
-	return TransactionOut.model_validate(transaction).model_dump(mode="json")
+	return {**TransactionOut.model_validate(transaction).model_dump(mode="json"),
+		"shipment_locked": shipment_locked(transaction.status)}
 
 
 @bp.post('')

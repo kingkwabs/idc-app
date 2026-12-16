@@ -33,7 +33,9 @@ export function ProgressTracker({ status, disabled, onStepAdvance }: ProgressTra
         <p aria-live="polite" className="mt-2 text-lg font-semibold tracking-[-0.01em] text-foreground">
           {getWorkflowStatusLabel(status)}
         </p>
-        <p className="mt-1 text-sm leading-5 text-muted-foreground">{getWorkflowStatusDescription(status)}</p>
+        <p className="mt-1 text-sm leading-5 text-muted-foreground">
+          {getWorkflowStatusDescription(status)}. To choose a workflow stage, open this order’s menu in Transactions and select Change status.
+        </p>
       </section>
     );
   }

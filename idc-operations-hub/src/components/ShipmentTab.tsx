@@ -12,6 +12,7 @@ import { Label } from "./ui/label";
 interface ShipmentTabProps {
   transactionId: number;
   status?: string | null;
+  locked?: boolean;
   disabled?: boolean;
   onSave: (changes: Partial<ShipmentDetails>) => Promise<ShipmentDetails>;
 }
@@ -20,7 +21,7 @@ export function ShipmentTab(props: ShipmentTabProps) {
   return <ShipmentRecord key={props.transactionId} {...props} />;
 }
 
-function ShipmentRecord({ transactionId, status, disabled, onSave }: ShipmentTabProps) {
+function ShipmentRecord({ transactionId, status, locked, disabled, onSave }: ShipmentTabProps) {
   const [saved, setSaved] = useState<Partial<ShipmentDetails> | null>(null);
   const [editing, setEditing] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -48,8 +49,6 @@ function ShipmentRecord({ transactionId, status, disabled, onSave }: ShipmentTab
   }
   if (!saved) return <p role="status" className="text-sm text-muted-foreground">Loading shipment details…</p>;
 
-  // The API also blocks legacy hold and cancellation descriptions.
-  const locked = /hold|cancel/i.test(status ?? "");
   // A manually advanced workflow can reach delivery without a shipment record.
   const exists = Object.keys(saved).length > 0;
   if (!locked && (!exists || editing)) {

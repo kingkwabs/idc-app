@@ -295,6 +295,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
   );
   const hasProtectedQuickBooksHistory = Boolean(
     transaction.quickbooks_invoice_id ||
+    transaction.quickbooks_invoice_number ||
     transaction.invoiced_at ||
     ["pending", "succeeded", "unknown"].includes(transaction.quickbooks_invoice_status || ""),
   );

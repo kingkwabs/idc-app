@@ -1,3 +1,5 @@
+import pytest
+
 import database
 from conftest import csrf_headers, login
 from models import ActivityLog, ShipmentInfo, Transaction
@@ -16,12 +18,13 @@ def _create_transaction(client):
 	).get_json()["id"]
 
 
-def test_shipment_confirmation_saves_details_and_status_atomically(client):
+@pytest.mark.parametrize("endpoint", ["shipment", "shipment/details"])
+def test_shipment_confirmation_saves_details_and_status_atomically(client, endpoint):
 	assert login(client).status_code == 200
 	transaction_id = _create_transaction(client)
 
 	response = client.put(
-		f"/api/transactions/{transaction_id}/shipment",
+		f"/api/transactions/{transaction_id}/{endpoint}",
 		headers=csrf_headers(client),
 		json={
 			"lead_time_days": 12,
@@ -32,6 +35,9 @@ def test_shipment_confirmation_saves_details_and_status_atomically(client):
 	)
 	assert response.status_code == 200
 	assert response.get_json()["status"] == "shipment-clearance-delivery"
+	saved = response.get_json()["shipment"]
+	assert saved == client.get(f"/api/transactions/{transaction_id}/shipment").get_json()
+	assert saved["tracking_number"] == "TRACK-100"
 
 	with database.db_session() as session:
 		transaction = session.get(Transaction, transaction_id)

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Info, LoaderCircle, Pencil, Truck } from "lucide-react";
 import { toast } from "sonner";
 
-import { getShipment, type ShipmentDetails } from "../lib/api";
+import { ApiError, getShipment, type ShipmentDetails } from "../lib/api";
 import { shipmentFields } from "../lib/shipment";
 import { shipmentConfirmationAdvances } from "../lib/workflowStatus";
 import { Button } from "./ui/button";
@@ -122,6 +122,7 @@ function ShipmentForm({ saved, disabled, advances, onCancel, onSave }: ShipmentF
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
   const action = advances ? "Confirm shipment" : onCancel ? "Save changes" : "Save shipment details";
   const values: ShipmentDetails = {
     lead_time_days: shipmentData.leadTime ? Number(shipmentData.leadTime) : null,
@@ -136,7 +137,7 @@ function ShipmentForm({ saved, disabled, advances, onCancel, onSave }: ShipmentF
     Object.entries(values).filter(([key, value]) => value !== (saved[key as keyof ShipmentDetails] ?? null)),
   );
 
-  const canSubmit = !disabled && !submitting && (advances || Object.keys(changes).length > 0);
+  const canSubmit = !disabled && !submitting && !needsRefresh && (advances || Object.keys(changes).length > 0);
 
   const handleInputChange = (field: keyof typeof shipmentData, value: string) => {
     setShipmentData((current) => ({ ...current, [field]: value }));
@@ -161,13 +162,18 @@ function ShipmentForm({ saved, disabled, advances, onCancel, onSave }: ShipmentF
     try {
       await onSave(changes);
     } catch (cause) {
+      setSubmitting(false);
       const code = cause instanceof Error ? cause.message : "";
+      if (code === "shipment_save_unconfirmed" || (cause instanceof ApiError && [404, 405].includes(cause.status))) {
+        setNeedsRefresh(true);
+        setError("Shipment save could not be confirmed. Copy your edits, refresh this page and check the saved details before trying again.");
+        return;
+      }
       setError(code === "shipment_confirmation_blocked_by_status"
         ? "This transaction is on hold or cancelled. Refresh to see its current status."
         : code === "eta_before_shipped_date"
           ? "The saved shipment dates changed. Refresh and check the dates before saving."
           : "Could not save the shipment. Check the details and try again.");
-      setSubmitting(false);
     }
   };
 
@@ -196,6 +202,7 @@ function ShipmentForm({ saved, disabled, advances, onCancel, onSave }: ShipmentF
             <Label htmlFor="leadTime">Lead time</Label>
             <Input
               id="leadTime"
+              readOnly={needsRefresh}
               type="number"
               min="0"
               max="36500"
@@ -213,6 +220,7 @@ function ShipmentForm({ saved, disabled, advances, onCancel, onSave }: ShipmentF
             <Label htmlFor="trackingNumber">Tracking number</Label>
             <Input
               id="trackingNumber"
+              readOnly={needsRefresh}
               type="text"
               autoComplete="off"
               maxLength={160}
@@ -226,6 +234,7 @@ function ShipmentForm({ saved, disabled, advances, onCancel, onSave }: ShipmentF
             <Label htmlFor="shippedDate">Shipped date</Label>
             <Input
               id="shippedDate"
+              readOnly={needsRefresh}
               type="date"
               value={shipmentData.shippedDate}
               onChange={(event) => handleInputChange("shippedDate", event.target.value)}
@@ -236,6 +245,7 @@ function ShipmentForm({ saved, disabled, advances, onCancel, onSave }: ShipmentF
             <Label htmlFor="etaDate">Estimated arrival</Label>
             <Input
               id="etaDate"
+              readOnly={needsRefresh}
               type="date"
               min={shipmentData.shippedDate || undefined}
               value={shipmentData.etaDate}

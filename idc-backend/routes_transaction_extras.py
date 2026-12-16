@@ -469,7 +469,10 @@ def get_shipment(trx_id: int):
 		return jsonify(_shipment_payload(info) if info else {})
 
 
+# Older tabs still use /shipment. Updated tabs require the validated, stage-preserving
+# write on /shipment/details so a rollback to an older server rejects their edits.
 @bp.put('/<int:trx_id>/shipment')
+@bp.put('/<int:trx_id>/shipment/details')
 def upsert_shipment(trx_id: int):
 	try:
 		payload = ShipmentUpdate(**(request.get_json(silent=True) or {}))
@@ -540,8 +543,12 @@ def list_activity(trx_id: int):
 
 @bp.post('/<int:trx_id>/activity')
 def add_activity(trx_id: int):
+	body = request.get_json(silent=True) or {}
+	# Old tabs posted this after a successful PATCH. Never trust or store that event.
+	if isinstance(body, dict) and set(body) == {"action", "details"} and body["action"] == "financials-updated":
+		return "", 204
 	try:
-		payload = ActivityCreate(**(request.get_json(silent=True) or {}))
+		payload = ActivityCreate(**body)
 	except ValidationError as exc:
 		return _validation_error(exc)
 	with db_session() as session:

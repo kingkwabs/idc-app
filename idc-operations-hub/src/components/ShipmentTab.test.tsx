@@ -3,10 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { getShipment, type ShipmentDetails } from "../lib/api";
+import { API_BASE, getShipment, upsertShipment, type ShipmentDetails } from "../lib/api";
 import { ShipmentTab } from "./ShipmentTab";
 
-vi.mock("../lib/api", () => ({ getShipment: vi.fn() }));
+vi.mock("../lib/api", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../lib/api")>(),
+  getShipment: vi.fn(),
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const shipment: ShipmentDetails = {
@@ -102,6 +105,36 @@ it("sends only changes, including explicit clears, and displays the returned rec
   expect(screen.getByText("Dec 11, 2026")).toBeTruthy();
   expect(screen.queryByText("Dec 15, 2026")).toBeNull();
   expect(screen.queryByText("0 days")).toBeNull();
+});
+
+it.each([
+  ["missing write route", 404, "Not found"],
+  ["legacy response", 200, { ok: true, status: "payment-received" }],
+  ["incomplete result", 200, { ok: true, status: "payment-received", shipment: {} }],
+  ["empty result", 204, undefined],
+] as const)("preserves the draft on %s without retrying the legacy write", async (_scenario, status, body) => {
+  const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(body), { status }));
+  save.mockImplementation(async changes => (await upsertShipment(7, changes)).shipment);
+  const user = openShipment("payment-received");
+  await user.click(await screen.findByRole("button", { name: "Edit shipment" }));
+  await user.type(field("Tracking number"), "-draft");
+  await user.click(button("Save changes"));
+
+  expect((await screen.findByRole("alert")).textContent).toMatch(/refresh this page/i);
+  expect(field("Tracking number").value).toBe("TN-82-draft");
+  expect(field("Tracking number").readOnly).toBe(true);
+  expect(button("Save changes").hasAttribute("disabled")).toBe(true);
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledOnce();
+  expect(request).toHaveBeenCalledWith(`${API_BASE}/api/transactions/7/shipment/details`, expect.objectContaining({
+    method: "PUT", redirect: "error", body: JSON.stringify({ tracking_number: "TN-82-draft" }),
+  }));
+});
+
+it("accepts the new shipment write response even when status is null", async () => {
+  const result = { ok: true, status: null, shipment };
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(result));
+  await expect(upsertShipment(7, { tracking_number: "TN-82" })).resolves.toEqual(result);
 });
 
 it.each(["on-hold", "cancelled", "On hold pending approval"])("keeps the saved shipment read-only when %s", async (status) => {

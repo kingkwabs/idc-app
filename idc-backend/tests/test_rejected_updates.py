@@ -108,11 +108,12 @@ def _create_transaction():
 		return transaction.id
 
 
+@pytest.mark.parametrize("endpoint", ["shipment", "shipment/details"])
 @pytest.mark.parametrize("changes", [
 	{"eta_date": "2026-07-09", "tracking_number": "REJECTED"},
 	{"shipped_date": "2026-07-23", "tracking_number": "REJECTED"},
 ])
-def test_rejected_partial_shipment_update_preserves_details_status_and_history(client, changes):
+def test_rejected_partial_shipment_update_preserves_details_status_and_history(client, endpoint, changes):
 	assert login(client).status_code == 200
 	transaction_id = _create_transaction()
 	with database.db_session() as session:
@@ -124,7 +125,7 @@ def test_rejected_partial_shipment_update_preserves_details_status_and_history(c
 		))
 
 	response = client.put(
-		f"/api/transactions/{transaction_id}/shipment",
+		f"/api/transactions/{transaction_id}/{endpoint}",
 		headers=csrf_headers(client),
 		json=changes,
 	)

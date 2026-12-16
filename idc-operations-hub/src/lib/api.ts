@@ -552,11 +552,26 @@ export async function getShipment(transactionId: number, signal?: AbortSignal): 
   return apiRequest(`/api/transactions/${transactionId}/shipment`, { signal }, "Failed to get shipment");
 }
 
-export async function upsertShipment(transactionId: number, payload: Partial<ShipmentDetails>): Promise<{ ok: true; status: string | null; shipment: ShipmentDetails }> {
-  return apiRequest(`/api/transactions/${transactionId}/shipment`, {
+interface ShipmentSaveResult {
+  ok: true;
+  status: string | null;
+  shipment: ShipmentDetails;
+}
+
+export async function upsertShipment(transactionId: number, payload: Partial<ShipmentDetails>): Promise<ShipmentSaveResult> {
+  // Never fall back to the old write URL. Older servers could commit rejected edits.
+  const result = await apiRequest<ShipmentSaveResult>(`/api/transactions/${transactionId}/shipment/details`, {
     method: "PUT",
+    redirect: "error",
     body: JSON.stringify(payload),
   }, "Failed to update shipment");
+  const saved = result?.shipment;
+  if (result?.ok !== true || (result.status !== null && typeof result.status !== "string")
+    || !saved || (saved.lead_time_days !== null && !Number.isInteger(saved.lead_time_days))
+    || [saved.tracking_number, saved.shipped_date, saved.eta_date].some(value => value !== null && typeof value !== "string")) {
+    throw new Error("shipment_save_unconfirmed");
+  }
+  return result;
 }
 
 export interface ActivityEntry {

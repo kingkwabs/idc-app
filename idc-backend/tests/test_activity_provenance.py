@@ -92,3 +92,16 @@ def test_note_flood_cannot_push_workflow_events_out_of_visible_history(client):
 	assert any(item["action"] == "historical-workflow-event" for item in events)
 	assert len(events) == 52
 	assert [item["id"] for item in events] == sorted((item["id"] for item in events), reverse=True)
+
+
+def test_old_financial_followup_is_a_noop_and_cannot_forge_a_second_event(client):
+	assert login(client).status_code == 200
+	url = f"/api/transactions/{_create_transaction(client)}"
+	headers = csrf_headers(client)
+	assert client.patch(url, json={"client_po_amount": 123}, headers=headers).status_code == 200
+	before = client.get(url + "/activity").get_json()["items"]
+	assert sum(entry["action"] == "transaction-updated" for entry in before) == 1
+	body = {"action": "financials-updated", "details": "client:456, supplier:0"}
+	assert client.post(url + "/activity", headers=headers, json=body).status_code == 204
+	assert client.get(url + "/activity").get_json()["items"] == before
+	assert client.get(url).get_json()["client_po_amount"] == 123

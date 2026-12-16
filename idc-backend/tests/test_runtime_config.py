@@ -80,3 +80,21 @@ def test_invalid_encryption_key_and_short_jwt_secret_are_rejected(
 	assert "JWT_SECRET must be at least 32 characters" in message
 	assert "not-a-fernet-key" not in message
 	assert "too-short" not in message
+
+
+@pytest.mark.parametrize("name, value", [
+	("DB_USE_CLUSTER_MASTER_SECRET", "true"),
+	("DB_MIGRATION_SECRET_NAME", "migration-config"),
+	("TRUSTED_PROXY_CIDRS", "0.0.0.0/0"),
+	("TRUSTED_PROXY_CIDRS", "invalid-network"),
+	("LOGIN_RATE_LIMIT_ATTEMPTS", "0"),
+	("REAUTH_RATE_LIMIT_WINDOW_SECONDS", "-1"),
+	("MAX_DOCUMENT_STORAGE_BYTES", "0"),
+	("MAX_DOCUMENT_UPLOADS_PER_WINDOW", "unlimited"),
+	("QB_HTTP_CONNECT_TIMEOUT_SECONDS", "nan"),
+	("QB_HTTP_READ_TIMEOUT_SECONDS", "61"),
+])
+def test_unsafe_security_configuration_is_rejected(production_environment, monkeypatch, name, value):
+	monkeypatch.setenv(name, value)
+	with pytest.raises(ProductionConfigurationError, match=name):
+		validate_production_environment()

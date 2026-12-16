@@ -252,23 +252,17 @@ class TransactionReferencesUpdate(BaseModel):
 
 
 class ActivityCreate(BaseModel):
-	action: str = Field(min_length=1, max_length=120)
-	details: Optional[str] = Field(default=None, max_length=5000)
-
-	@field_validator("action")
-	@classmethod
-	def normalize_action(cls, value: str) -> str:
-		normalized = " ".join(value.split())
-		if not normalized:
-			raise ValueError("action is required")
-		return normalized
+	model_config = ConfigDict(extra="forbid")
+	action: Literal["user-note"] = "user-note"
+	details: str = Field(min_length=1, max_length=5000)
 
 	@field_validator("details")
 	@classmethod
-	def normalize_optional_details(cls, value: Optional[str]) -> Optional[str]:
-		if value is None:
-			return None
-		return value.strip() or None
+	def normalize_details(cls, value: str) -> str:
+		normalized = value.strip()
+		if not normalized:
+			raise ValueError("Note details are required")
+		return normalized
 
 class ClientOut(BaseModel):
 	model_config = ConfigDict(from_attributes=True)

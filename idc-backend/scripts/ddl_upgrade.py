@@ -1,3 +1,4 @@
+import argparse
 import sys
 from pathlib import Path
 
@@ -6,7 +7,48 @@ if str(ROOT_DIR) not in sys.path:
 	sys.path.append(str(ROOT_DIR))
 
 from sqlalchemy import text
-from database import get_engine
+from database import get_migration_engine
+
+SECURITY_STATEMENTS = (
+	# Preserve historical provenance while attributing all newly recorded activity.
+	"""
+	ALTER TABLE activity_logs
+	ADD COLUMN IF NOT EXISTS source VARCHAR(16) NOT NULL DEFAULT 'legacy',
+	ADD COLUMN IF NOT EXISTS actor_employee_id INTEGER REFERENCES employees(id) ON DELETE SET NULL,
+	ADD COLUMN IF NOT EXISTS actor_name VARCHAR(160);
+
+	DO $$
+	BEGIN
+		IF NOT EXISTS (
+			SELECT 1 FROM pg_constraint WHERE conname = 'ck_activity_logs_source'
+				AND conrelid = 'activity_logs'::regclass
+		) THEN
+			ALTER TABLE activity_logs ADD CONSTRAINT ck_activity_logs_source
+			CHECK (source IN ('legacy', 'server', 'user_note'));
+		END IF;
+		IF NOT EXISTS (
+			SELECT 1 FROM pg_constraint WHERE conname = 'ck_activity_logs_user_note_action'
+				AND conrelid = 'activity_logs'::regclass
+		) THEN
+			ALTER TABLE activity_logs ADD CONSTRAINT ck_activity_logs_user_note_action
+			CHECK (source != 'user_note' OR action = 'user-note');
+		END IF;
+	END $$;
+	CREATE INDEX IF NOT EXISTS ix_activity_logs_event_history
+		ON activity_logs (transaction_id, created_at, id) WHERE source <> 'user_note';
+	CREATE INDEX IF NOT EXISTS ix_activity_logs_note_history
+		ON activity_logs (transaction_id, created_at, id) WHERE source = 'user_note';
+	""",
+	# Shared counters for authentication and document uploads.
+	"""
+	CREATE TABLE IF NOT EXISTS rate_limit_buckets (
+		key_hash VARCHAR(64) PRIMARY KEY,
+		attempts INTEGER NOT NULL,
+		expires_at TIMESTAMP WITHOUT TIME ZONE NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS ix_rate_limit_buckets_expires_at ON rate_limit_buckets (expires_at);
+	""",
+)
 
 STATEMENTS = [
 	# transactions new columns
@@ -71,6 +113,7 @@ STATEMENTS = [
 	CREATE INDEX IF NOT EXISTS ix_supplier_quotes_supplier_id ON supplier_quotes (supplier_id);
 	CREATE INDEX IF NOT EXISTS ix_associated_costs_transaction_id ON associated_costs (transaction_id);
 	""",
+	*SECURITY_STATEMENTS,
 	# revocable employee accounts and session lifecycle
 	"""
 	ALTER TABLE employees
@@ -122,6 +165,7 @@ STATEMENTS = [
 	BEGIN
 		IF NOT EXISTS (
 			SELECT 1 FROM pg_constraint WHERE conname = 'ck_employees_role'
+				AND conrelid = 'employees'::regclass
 		) THEN
 			ALTER TABLE employees
 			ADD CONSTRAINT ck_employees_role CHECK (role IN ('admin', 'employee'));
@@ -179,6 +223,7 @@ STATEMENTS = [
 		IF NOT EXISTS (
 			SELECT 1 FROM pg_constraint
 			WHERE conname = 'ck_quickbooks_tokens_singleton_key'
+				AND conrelid = 'quickbooks_tokens'::regclass
 		) THEN
 			ALTER TABLE quickbooks_tokens
 			ADD CONSTRAINT ck_quickbooks_tokens_singleton_key
@@ -243,13 +288,21 @@ STATEMENTS = [
 	""",
 ]
 
-def main():
-	engine = get_engine()
-	with engine.connect() as conn:
-		for stmt in STATEMENTS:
+
+def main(argv=None):
+	parser = argparse.ArgumentParser(description="Upgrade an existing IDC database.")
+	parser.add_argument(
+		"--security-only", action="store_true",
+		help="Only add activity attribution and shared rate limits to an otherwise up-to-date database.",
+	)
+	args = parser.parse_args(argv)
+	statements = SECURITY_STATEMENTS if args.security_only else STATEMENTS
+	engine = get_migration_engine()
+	with engine.begin() as conn:
+		for stmt in statements:
 			conn.execute(text(stmt))
-		conn.commit()
-	print("DDL upgrade completed.")
+	print("Security-only upgrade completed." if args.security_only else "DDL upgrade completed.")
+
 
 if __name__ == "__main__":
 	main()

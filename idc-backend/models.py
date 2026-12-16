@@ -1,5 +1,5 @@
 from sqlalchemy.orm import declarative_base, relationship
-from sqlalchemy import Boolean, CheckConstraint, Column, Integer, String, ForeignKey, Date, Numeric, Text, DateTime, LargeBinary, Index, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Column, Integer, String, ForeignKey, Date, Numeric, Text, DateTime, LargeBinary, Index, UniqueConstraint, text
 from datetime import datetime, timezone
 
 Base = declarative_base()
@@ -53,6 +53,15 @@ class AuthSession(Base):
 	revoked_at = Column(DateTime, nullable=True)
 
 	employee = relationship("Employee", back_populates="sessions")
+
+
+class RateLimitBucket(Base):
+	"""Shared fixed-window counters with hashed identities and bounded retention."""
+	__tablename__ = "rate_limit_buckets"
+
+	key_hash = Column(String(64), primary_key=True)
+	attempts = Column(Integer, nullable=False)
+	expires_at = Column(DateTime, nullable=False, index=True)
 
 
 class AccountAuditLog(Base):
@@ -159,7 +168,7 @@ class Document(Base):
 
 	id = Column(Integer, primary_key=True)
 	transaction_id = Column(Integer, ForeignKey("transactions.id"), nullable=False)
-	category = Column(String, nullable=False)  # client-po, supplier-po, invoice, other
+	category = Column(String, nullable=False)  # See document_formats.DOCUMENT_CATEGORIES
 	name = Column(String, nullable=False)
 	mime_type = Column(String, nullable=True)
 	size_bytes = Column(Integer, nullable=True)
@@ -190,12 +199,22 @@ class ActivityLog(Base):
 	__tablename__ = "activity_logs"
 	__table_args__ = (
 		Index("ix_activity_logs_transaction_id", "transaction_id"),
+		Index("ix_activity_logs_event_history", "transaction_id", "created_at", "id",
+			postgresql_where=text("source <> 'user_note'"), sqlite_where=text("source <> 'user_note'")),
+		Index("ix_activity_logs_note_history", "transaction_id", "created_at", "id",
+			postgresql_where=text("source = 'user_note'"), sqlite_where=text("source = 'user_note'")),
+		CheckConstraint("source IN ('legacy', 'server', 'user_note')", name="ck_activity_logs_source"),
+		CheckConstraint("source != 'user_note' OR action = 'user-note'", name="ck_activity_logs_user_note_action"),
 	)
 
 	id = Column(Integer, primary_key=True)
 	transaction_id = Column(Integer, ForeignKey("transactions.id"), nullable=False)
 	action = Column(String, nullable=False)
 	details = Column(Text, nullable=True)
+	# Historical records have no independently verified actor or provenance.
+	source = Column(String(16), nullable=False, default="legacy", server_default="legacy")
+	actor_employee_id = Column(Integer, ForeignKey("employees.id", ondelete="SET NULL"), nullable=True)
+	actor_name = Column(String(160), nullable=True)
 	created_at = Column(DateTime, default=utc_now)
 
 	transaction = relationship("Transaction", back_populates="activities") 

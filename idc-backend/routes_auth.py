@@ -6,11 +6,9 @@ from sqlalchemy import func
 
 from auth_util import (
 	clear_auth_cookies,
-	clear_login_attempts,
-	consume_login_attempt,
+	consume_authentication_attempt,
 	create_auth_session,
 	hash_password,
-	login_rate_limit_key,
 	normalize_email,
 	password_policy_errors,
 	password_hash_needs_upgrade,
@@ -40,6 +38,13 @@ def _validation_response(exc: ValidationError):
 		for error in exc.errors()
 	]
 	return jsonify({"error": "invalid_input", "details": details}), 400
+
+
+def _rate_limit_response(decision, error: str):
+	response = jsonify({"error": error})
+	response.status_code = 429
+	response.headers["Retry-After"] = str(decision.retry_after)
+	return response
 
 
 def _audit(session, actor_id: int | None, target_id: int | None, action: str, details: str | None = None):
@@ -80,19 +85,24 @@ def signup():
 
 @bp.post("/login")
 def login():
-	data = request.get_json(silent=True) or {}
-	email = normalize_email(str(data.get("email") or ""))
-	password = str(data.get("password") or "")
-	rate_key = login_rate_limit_key(email)
-
-	if not consume_login_attempt(rate_key):
-		response = jsonify({"error": "invalid_credentials"})
-		response.status_code = 429
-		response.headers["Retry-After"] = str(LOCKOUT_MINUTES * 60)
-		return response
-
-	if not email or not password:
+	data = request.get_json(silent=True)
+	if not isinstance(data, dict):
 		return jsonify({"error": "invalid_credentials"}), 401
+	email = data.get("email")
+	password = data.get("password")
+	if (
+		not isinstance(email, str)
+		or not 1 <= len(email) <= 254
+		or not isinstance(password, str)
+		or not 1 <= len(password) <= 128
+	):
+		return jsonify({"error": "invalid_credentials"}), 401
+	email = normalize_email(email)
+	if not email:
+		return jsonify({"error": "invalid_credentials"}), 401
+	decision = consume_authentication_attempt(email)
+	if not decision.allowed:
+		return _rate_limit_response(decision, "invalid_credentials")
 
 	now = utcnow()
 	with db_session() as session:
@@ -127,7 +137,6 @@ def login():
 		payload = _employee_payload(user)
 		expires_at = auth_session.expires_at
 
-	clear_login_attempts(rate_key)
 	response = jsonify({"user": payload, "expires_at": expires_at.isoformat()})
 	return set_auth_cookies(response, raw_token, raw_csrf, expires_at)
 
@@ -164,7 +173,9 @@ def update_own_profile():
 	auth_result = require_auth_or_401()
 	if isinstance(auth_result, tuple):
 		return auth_result
-	data = request.get_json(silent=True) or {}
+	data = request.get_json(silent=True)
+	if not isinstance(data, dict):
+		return jsonify({"error": "invalid_input"}), 400
 	if any(key in data for key in {"password", "new_password", "role", "is_active"}):
 		return jsonify({"error": "use_change_password_endpoint"}), 400
 	try:
@@ -172,14 +183,23 @@ def update_own_profile():
 	except ValidationError as exc:
 		return _validation_response(exc)
 
+	if update_data.email and normalize_email(str(update_data.email)) != auth_result["email"]:
+		decision = consume_authentication_attempt(str(auth_result["id"]), reauthentication=True)
+		if not decision.allowed:
+			return _rate_limit_response(decision, "reauthentication_rate_limited")
+
 	with db_session() as session:
 		employee = session.get(Employee, auth_result["id"])
 		if employee is None:
 			return jsonify({"error": "employee_not_found"}), 404
 
 		if update_data.email and normalize_email(str(update_data.email)) != employee.email:
-			current_password = str(data.get("current_password") or "")
-			if not verify_password(current_password, employee.password_hash):
+			current_password = data.get("current_password")
+			if (
+				not isinstance(current_password, str)
+				or not 1 <= len(current_password) <= 128
+				or not verify_password(current_password, employee.password_hash)
+			):
 				return jsonify({"error": "current_password_required"}), 400
 			new_email = normalize_email(str(update_data.email))
 			if _email_exists(session, new_email, employee.id):
@@ -199,10 +219,17 @@ def change_password():
 	auth_result = require_auth_or_401()
 	if isinstance(auth_result, tuple):
 		return auth_result
+	data = request.get_json(silent=True)
+	if not isinstance(data, dict):
+		return jsonify({"error": "invalid_input"}), 400
 	try:
-		change = PasswordChange(**(request.get_json(silent=True) or {}))
+		change = PasswordChange(**data)
 	except ValidationError as exc:
 		return _validation_response(exc)
+
+	decision = consume_authentication_attempt(str(auth_result["id"]), reauthentication=True)
+	if not decision.allowed:
+		return _rate_limit_response(decision, "reauthentication_rate_limited")
 
 	with db_session() as session:
 		employee = session.get(Employee, auth_result["id"])
@@ -296,18 +323,22 @@ def update_employee(current_user, employee_id):
 		if _would_remove_last_admin(session, employee, new_role, new_active):
 			return jsonify({"error": "last_active_admin"}), 409
 
+		new_email = normalize_email(str(update_data.email)) if update_data.email is not None else employee.email
+		if new_email != employee.email and _email_exists(session, new_email, employee.id):
+			return jsonify({"error": "email_exists"}), 409
+		if update_data.temporary_password:
+			errors = password_policy_errors(update_data.temporary_password, new_email)
+			if errors:
+				return jsonify({"error": "weak_password", "details": errors}), 400
+
 		changed_fields = []
 		revoke_sessions = False
 		if update_data.name is not None and update_data.name != employee.name:
 			employee.name = update_data.name
 			changed_fields.append("name")
-		if update_data.email is not None:
-			email = normalize_email(str(update_data.email))
-			if email != employee.email:
-				if _email_exists(session, email, employee.id):
-					return jsonify({"error": "email_exists"}), 409
-				employee.email = email
-				changed_fields.append("email")
+		if new_email != employee.email:
+			employee.email = new_email
+			changed_fields.append("email")
 		if update_data.role is not None and update_data.role != employee.role:
 			employee.role = update_data.role
 			changed_fields.append("role")
@@ -320,9 +351,6 @@ def update_employee(current_user, employee_id):
 				employee.failed_login_attempts = 0
 				employee.locked_until = None
 		if update_data.temporary_password:
-			errors = password_policy_errors(update_data.temporary_password, employee.email)
-			if errors:
-				return jsonify({"error": "weak_password", "details": errors}), 400
 			employee.password_hash = hash_password(update_data.temporary_password)
 			employee.password_changed_at = utcnow()
 			employee.must_change_password = True

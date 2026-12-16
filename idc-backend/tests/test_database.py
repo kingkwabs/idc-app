@@ -53,6 +53,8 @@ def isolated_database_environment(monkeypatch):
 		"DB_CLUSTER_ARN",
 		"DB_CLUSTER_ID",
 		"DB_USE_CLUSTER_MASTER_SECRET",
+		"DB_MIGRATION_SECRET_NAME",
+		"APP_ENV",
 		"DB_HOST",
 		"DB_PORT",
 		"DB_NAME",
@@ -69,12 +71,12 @@ def install_fake_aws(monkeypatch, fake_session):
 	monkeypatch.setattr(database.boto3.session, "Session", lambda: fake_session)
 
 
-def test_cluster_managed_secret_supplies_current_credentials(monkeypatch):
+def test_cluster_metadata_never_selects_master_credentials(monkeypatch):
 	cluster_arn = "arn:aws:rds:eu-north-1:123456789012:cluster:idc-energy"
-	rotating_secret_arn = "arn:aws:secretsmanager:eu-north-1:123456789012:secret:rds-current"
+	rotating_secret_arn = "arn:aws:secretsmanager:eu-north-1:123456789012:secret:app-current"
 	fake_session = FakeAwsSession(
 		{
-			"stable-config": {"purpose": "IDC database configuration"},
+			"stable-config": {"db_credentials_secret_arn": rotating_secret_arn},
 			rotating_secret_arn: {
 				"username": "current-user",
 				"password": "current-password",
@@ -84,7 +86,7 @@ def test_cluster_managed_secret_supplies_current_credentials(monkeypatch):
 			"Endpoint": "idc.cluster.example.rds.amazonaws.com",
 			"Port": 5432,
 			"DatabaseName": "idc",
-			"MasterUserSecret": {"SecretArn": rotating_secret_arn},
+			"MasterUserSecret": {"SecretArn": "must-not-be-read"},
 		}],
 	)
 	install_fake_aws(monkeypatch, fake_session)
@@ -139,7 +141,7 @@ def test_explicit_rotating_secret_reference_works_without_cluster_lookup(monkeyp
 	assert fake_session.rds.calls == []
 
 
-def test_cluster_secret_overrides_stale_credentials_in_stable_config(monkeypatch):
+def test_application_credentials_are_never_overridden_by_cluster_master(monkeypatch):
 	fake_session = FakeAwsSession(
 		{
 			"stable-config": {
@@ -164,8 +166,10 @@ def test_cluster_secret_overrides_stale_credentials_in_stable_config(monkeypatch
 
 	credentials = database._get_db_credentials()
 
-	assert credentials["username"] == "current-user"
-	assert credentials["password"] == "current-password"
+	assert credentials["username"] == "stale-user"
+	assert credentials["password"] == "stale-password"
+	assert fake_session.secrets.calls == ["stable-config"]
+	assert fake_session.rds.calls == []
 
 
 def test_missing_fields_error_does_not_echo_secret_contents(monkeypatch):

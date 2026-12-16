@@ -13,9 +13,9 @@ from decimal import Decimal
 from sqlalchemy import or_, select
 
 from auth_util import create_access_token, require_admin, verify_token
+from activity_service import record_transaction_event
 from database import db_session
 from models import (
-	ActivityLog,
 	AssociatedCost,
 	Employee,
 	QuickBooksOAuthState,
@@ -510,11 +510,12 @@ def create_invoice(current_user, transaction_id):
 
 			if result["created"]:
 				try:
-					session.add(ActivityLog(
-						transaction_id=transaction_id,
-						action="invoice-created",
-						details=f"QB Invoice #{result['invoice_number']} created"
-					))
+					record_transaction_event(
+						session,
+						transaction_id,
+						"invoice-created",
+						f"QB Invoice #{result['invoice_number']} created",
+					)
 					session.commit()
 				except Exception as exc:
 					session.rollback()

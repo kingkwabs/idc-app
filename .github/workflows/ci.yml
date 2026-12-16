@@ -20,6 +20,21 @@ jobs:
 
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: idc_security_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d idc_security_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      IDC_TEST_DATABASE_URL: postgresql+psycopg2://postgres@127.0.0.1:5432/idc_security_test
     defaults:
       run:
         working-directory: idc-backend
@@ -33,7 +48,7 @@ jobs:
       - run: pip install -r requirements.txt pip-audit==2.10.1 bandit==1.9.4
       - run: python -m pytest -q tests
       - run: python -m compileall -q .
-      - run: pip-audit -r requirements-runtime.txt
+      - run: pip-audit -r requirements.txt
       - run: bandit -q -r . -x ./idc,./graphify-out,./tests,./test_quickbooks.py
 
   frontend:
@@ -49,6 +64,7 @@ jobs:
           cache: npm
           cache-dependency-path: idc-operations-hub/package-lock.json
       - run: npm ci
+      - run: npm test
       - run: npm run build:check
       - run: npm run lint
-      - run: npm audit --omit=dev --audit-level=moderate
+      - run: npm audit --audit-level=moderate

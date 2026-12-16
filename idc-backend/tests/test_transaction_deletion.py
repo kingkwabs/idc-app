@@ -1,3 +1,5 @@
+import pytest
+
 import database
 from conftest import csrf_headers, login
 from models import (
@@ -100,3 +102,27 @@ def test_delete_transaction_preserves_quickbooks_audit_history(client):
 	with database.db_session() as session:
 		assert session.get(Transaction, transaction_id) is not None
 		assert session.query(QuickBooksInvoiceAttempt).filter_by(transaction_id=transaction_id).count() == 1
+
+@pytest.mark.parametrize("field", ["quickbooks_invoice_number", "invoice_number", "invoice_id"])
+def test_legacy_invoice_reference_blocks_deletion_and_new_invoice(client, field):
+	assert login(client).status_code == 200
+	transaction_id, _ = _create_transaction_and_supplier(client, "Legacy")
+	if field != "quickbooks_invoice_number":
+		_add_invoice_attempt(transaction_id, "failed", "legacy-attempt")
+	with database.db_session() as session:
+		transaction = session.get(Transaction, transaction_id)
+		transaction.client_po_amount = 100
+		record = transaction if field == "quickbooks_invoice_number" else session.query(QuickBooksInvoiceAttempt).one()
+		setattr(record, field, "legacy-reference")
+
+	response = client.delete(f"/api/transactions/{transaction_id}", headers=csrf_headers(client))
+	assert response.status_code == 409
+	assert response.get_json()["error"] == "transaction_has_quickbooks_invoice_history"
+	with database.db_session() as session:
+		from routes_quickbooks import _build_invoice_plan
+		transaction = session.get(Transaction, transaction_id)
+		record = transaction if field == "quickbooks_invoice_number" else session.query(QuickBooksInvoiceAttempt).one()
+		assert getattr(record, field) == "legacy-reference"
+		plan = _build_invoice_plan(session, transaction)
+		assert plan["can_create"] is False
+		assert plan["already_invoiced"] or "reconciliation" in " ".join(plan["errors"])

@@ -142,6 +142,11 @@ class Transaction(Base):
 	shipment_info = relationship("ShipmentInfo", back_populates="transaction", uselist=False)
 	activities = relationship("ActivityLog", back_populates="transaction")
 
+	@property
+	def has_recorded_invoice(self) -> bool:
+		return bool(self.quickbooks_invoice_id or self.quickbooks_invoice_number
+			or self.invoiced_at or self.quickbooks_invoice_status == "succeeded")
+
 
 class TransactionSupplierLink(Base):
 	__tablename__ = "transaction_suppliers"
@@ -331,3 +336,9 @@ class QuickBooksInvoiceAttempt(Base):
 	created_at = Column(DateTime, default=utc_now, nullable=False)
 	updated_at = Column(DateTime, default=utc_now, onupdate=utc_now, nullable=False)
 	completed_at = Column(DateTime, nullable=True)
+
+	@property
+	def requires_retention(self) -> bool:
+		"""Only a failed attempt with no evidence of a remote result is disposable."""
+		return (self.status != "failed" or self.invoice_id is not None
+			or self.invoice_number is not None or self.completed_at is not None)

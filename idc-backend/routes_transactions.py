@@ -231,15 +231,10 @@ def delete_transaction(current_user, trx_id: int):
 			.where(QuickBooksInvoiceAttempt.transaction_id == trx_id)
 			.with_for_update()
 		).scalar_one_or_none()
-		protected_attempt = invoice_attempt is not None and (
-			invoice_attempt.invoice_id is not None
-			or invoice_attempt.status in {"pending", "succeeded", "unknown"}
-		)
 		if (
-			obj.quickbooks_invoice_id
-			or obj.invoiced_at
-			or obj.quickbooks_invoice_status in {"pending", "succeeded", "unknown"}
-			or protected_attempt
+			obj.has_recorded_invoice
+			or obj.quickbooks_invoice_status in {"pending", "unknown"}
+			or (invoice_attempt is not None and invoice_attempt.requires_retention)
 		):
 			return jsonify({
 				"error": "transaction_has_quickbooks_invoice_history",

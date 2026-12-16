@@ -633,3 +633,23 @@ def test_unconfirmed_customer_creation_holds_without_invoice(app, mocked_sdk, mo
 				qb_client=SimpleNamespace(company_id="sample"), currency="USD")
 		assert session.query(QuickBooksInvoiceAttempt).one().status == "unknown"
 		save.assert_not_called()
+
+
+@pytest.mark.parametrize("field", ["invoice_id", "invoice_number"])
+def test_failed_attempt_with_remote_reference_cannot_retry(app, mocked_sdk, monkeypatch, field):
+	with database.db_session() as session:
+		_, trx = _add_transaction(session)
+		service = QuickBooksService(session)
+		session.add(QuickBooksInvoiceAttempt(
+			transaction_id=trx.id, realm_fingerprint=hashlib.sha256(b"sample").hexdigest(),
+			request_id="legacy", payload_hash="a" * 64, payload_json="{}", status="failed",
+			**{field: "legacy-reference"},
+		))
+		session.commit()
+		lookup = MagicMock()
+		monkeypatch.setattr(service, "_get_service_item", lookup)
+		with pytest.raises(InvoiceReconciliationRequired):
+			service.create_invoice(trx, [{"description": "Test", "amount": 1250}],
+				qb_client=SimpleNamespace(company_id="sample"), currency="USD")
+		lookup.assert_not_called()
+		assert getattr(session.query(QuickBooksInvoiceAttempt).one(), field) == "legacy-reference"

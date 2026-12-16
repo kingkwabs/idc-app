@@ -501,9 +501,8 @@ class QuickBooksService:
 				self.session.commit()
 				return self._attempt_result(attempt, created=False)
 
-		if (transaction.quickbooks_invoice_status in {"pending", "unknown", "succeeded"}
-				or transaction.quickbooks_invoice_id or transaction.quickbooks_invoice_number
-				or transaction.invoiced_at or (attempt is not None and attempt.status != "failed")):
+		if (transaction.has_recorded_invoice or transaction.quickbooks_invoice_status in {"pending", "unknown"}
+				or (attempt is not None and attempt.requires_retention)):
 			raise InvoiceReconciliationRequired("An earlier invoice needs reconciliation")
 
 		txn_date = self._attempt_txn_date(attempt)

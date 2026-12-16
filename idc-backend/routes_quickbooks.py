@@ -158,10 +158,14 @@ def _requires_reconciliation(session, transaction: Transaction) -> bool:
 	if transaction.quickbooks_invoice_status in {"pending", "unknown"}:
 		return True
 	# Legacy rows and interrupted commits may lack the matching transaction status.
-	status = session.scalar(select(QuickBooksInvoiceAttempt.status).where(
+	attempt = session.scalar(select(QuickBooksInvoiceAttempt).where(
 		QuickBooksInvoiceAttempt.transaction_id == transaction.id
 	))
-	return status in {"pending", "unknown"} or (status == "succeeded" and not transaction.quickbooks_invoice_id)
+	if attempt is None:
+		return False
+	if attempt.status == "succeeded":
+		return not transaction.quickbooks_invoice_id
+	return attempt.requires_retention
 
 
 def _build_invoice_plan(
@@ -281,10 +285,7 @@ def _build_invoice_plan(
 		invoice_total - internal_supplier_cost_basis - internal_associated_costs_total
 		if internal_supplier_cost_basis is not None else None
 	)
-	already_invoiced = bool(
-		transaction.quickbooks_invoice_id or transaction.quickbooks_invoice_number
-		or transaction.invoiced_at or transaction.quickbooks_invoice_status == "succeeded"
-	)
+	already_invoiced = transaction.has_recorded_invoice
 
 	if associated_costs and not billable_cost_ids:
 		warnings.append("Associated costs are internal by default. Select only the costs that should be billed to the client.")

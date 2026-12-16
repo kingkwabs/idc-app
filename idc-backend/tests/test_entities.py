@@ -25,6 +25,45 @@ def test_client_creation_is_persisted_and_case_insensitive_unique(client):
 	).status_code == 409
 
 
+def test_client_profile_can_be_updated(client):
+	assert login(client).status_code == 200
+	client_record = client.post(
+		"/api/clients",
+		headers=csrf_headers(client),
+		json={"name": "Acme Energy"},
+	).get_json()
+	other_client = client.post(
+		"/api/clients",
+		headers=csrf_headers(client),
+		json={"name": "Meridian Power"},
+	).get_json()
+
+	updated = client.put(
+		f"/api/clients/{client_record['id']}",
+		headers=csrf_headers(client),
+		json={
+			"contact_name": "Ada Lovelace",
+			"email": "ada@example.com",
+			"phone": "+1 555 0100",
+			"address": "1 Turbine Way",
+			"notes": "Primary generating-station contact",
+		},
+	)
+	assert updated.status_code == 200
+	assert updated.get_json()["notes"] == "Primary generating-station contact"
+	assert client.get(f"/api/clients/{client_record['id']}").get_json()["client"]["contact_name"] == "Ada Lovelace"
+	assert client.put(
+		f"/api/clients/{client_record['id']}",
+		headers=csrf_headers(client),
+		json={"name": other_client["name"].upper()},
+	).status_code == 409
+	assert client.put(
+		"/api/clients/999999",
+		headers=csrf_headers(client),
+		json={"notes": "Missing client"},
+	).status_code == 404
+
+
 def test_supplier_creation_is_persisted_and_validated(client):
 	assert login(client).status_code == 200
 	response = client.post(
@@ -166,6 +205,105 @@ def test_transactions_are_capped_filtered_sorted_and_paginated(client):
 		headers=csrf_headers(client),
 		json={"status": "not-a-real-workflow-status"},
 	).status_code == 400
+
+
+def test_client_overview_includes_transactions_and_currency_totals(client):
+	assert login(client).status_code == 200
+	client_record = client.post(
+		"/api/clients",
+		headers=csrf_headers(client),
+		json={
+			"name": "Atlas Generating Station",
+			"contact_name": "Maya Chen",
+			"email": "maya@example.com",
+		},
+	).get_json()
+
+	ordered = client.post(
+		"/api/transactions",
+		headers=csrf_headers(client),
+		json={
+			"client_id": client_record["id"],
+			"rfq_number": "RFQ-100",
+			"date_received": "2026-08-12",
+			"item_description": "Generator valve package",
+			"client_quote_amount": 100,
+			"client_quote_currency": "USD",
+		},
+	).get_json()
+	assert client.patch(
+		f"/api/transactions/{ordered['id']}",
+		headers=csrf_headers(client),
+		json={
+			"client_po_amount": 150,
+			"status": "shipment-clearance-delivery",
+			"status_reason": "Client overview test",
+		},
+	).status_code == 200
+	assert client.patch(
+		f"/api/transactions/{ordered['id']}/refs",
+		headers=csrf_headers(client),
+		json={"client_po_number": "PO-100"},
+	).status_code == 200
+
+	completed = client.post(
+		"/api/transactions",
+		headers=csrf_headers(client),
+		json={
+			"client_id": client_record["id"],
+			"rfq_number": "RFQ-200",
+			"date_received": "2026-08-13",
+			"item_description": "Control-system license",
+			"client_quote_amount": 200,
+			"client_quote_currency": "EUR",
+		},
+	).get_json()
+	assert client.patch(
+		f"/api/transactions/{completed['id']}",
+		headers=csrf_headers(client),
+		json={"status": "loans-cleared", "status_reason": "Client overview test"},
+	).status_code == 200
+
+	response = client.get(f"/api/clients/{client_record['id']}")
+	assert response.status_code == 200
+	payload = response.get_json()
+	assert payload["client"]["contact_name"] == "Maya Chen"
+	assert payload["summary"] == {
+		"transactions": 2,
+		"active_transactions": 1,
+		"completed_transactions": 1,
+		"value_by_currency": [
+			{"currency": "EUR", "amount": 200.0},
+			{"currency": "USD", "amount": 150.0},
+		],
+	}
+	assert payload["items"] == [
+		{
+			"transaction_id": completed["id"],
+			"rfq_number": "RFQ-200",
+			"client_po_number": None,
+			"date_received": "2026-08-13",
+			"item_description": "Control-system license",
+			"status": "loans-cleared",
+			"amount": 200.0,
+			"currency": "EUR",
+			"amount_source": "client-quote",
+			"invoiced_at": None,
+		},
+		{
+			"transaction_id": ordered["id"],
+			"rfq_number": "RFQ-100",
+			"client_po_number": "PO-100",
+			"date_received": "2026-08-12",
+			"item_description": "Generator valve package",
+			"status": "shipment-clearance-delivery",
+			"amount": 150.0,
+			"currency": "USD",
+			"amount_source": "client-po",
+			"invoiced_at": None,
+		},
+	]
+	assert client.get("/api/clients/999999").status_code == 404
 
 
 def test_supplier_overview_includes_sourcing_records_and_quotes(client):

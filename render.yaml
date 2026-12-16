@@ -4,12 +4,13 @@ services:
     env: python
     rootDir: idc-backend
     buildCommand: pip install -r requirements-runtime.txt && mkdir -p certs && curl --proto '=https' --tlsv1.2 -fsS https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -o certs/rds-global-bundle.pem
-    preDeployCommand: python scripts/ddl_upgrade.py
-    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --worker-class gthread --workers 1 --threads 4 --timeout 120 --access-logfile -
+    startCommand: gunicorn --config gunicorn.conf.py app:app --bind 0.0.0.0:$PORT --worker-class gthread --workers 1 --threads 4 --timeout 120 --access-logfile -
     healthCheckPath: /health
     envVars:
       - key: APP_ENV
         value: production
+      - key: TZ
+        value: America/New_York
       - key: FRONTEND_URL
         value: https://www.idcenergy.co
       - key: CORS_ORIGINS
@@ -22,6 +23,32 @@ services:
         value: "12582912"
       - key: MAX_DOCUMENT_BYTES
         value: "8388608"
+      - key: MAX_DOCUMENTS_PER_TRANSACTION
+        value: "100"
+      - key: MAX_TRANSACTION_DOCUMENT_BYTES
+        value: "134217728"
+      - key: MAX_DOCUMENT_STORAGE_BYTES
+        value: "1073741824"
+      - key: MAX_DOCUMENT_UPLOADS_PER_WINDOW
+        value: "30"
+      - key: DOCUMENT_UPLOAD_WINDOW_SECONDS
+        value: "900"
+      - key: LOGIN_IP_RATE_LIMIT_ATTEMPTS
+        value: "100"
+      - key: LOGIN_RATE_LIMIT_ATTEMPTS
+        value: "10"
+      - key: LOGIN_RATE_LIMIT_WINDOW_SECONDS
+        value: "900"
+      - key: REAUTH_RATE_LIMIT_ATTEMPTS
+        value: "5"
+      - key: REAUTH_RATE_LIMIT_WINDOW_SECONDS
+        value: "900"
+      - key: TRUSTED_PROXY_CIDRS
+        sync: false
+      - key: QB_HTTP_CONNECT_TIMEOUT_SECONDS
+        value: "3"
+      - key: QB_HTTP_READ_TIMEOUT_SECONDS
+        value: "15"
       - key: DB_SECRET_NAME
         sync: false
       - key: DB_CLUSTER_ARN

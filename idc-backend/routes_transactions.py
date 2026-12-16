@@ -16,6 +16,8 @@ from models import (
 )
 from schemas import TransactionCreate, TransactionOut, TransactionUpdate
 from auth_util import require_admin
+from activity_service import record_transaction_event
+from transaction_report import build_transaction_report
 from workflow import TERMINAL_TRANSACTION_STATUSES
 
 bp = Blueprint('transactions', __name__, url_prefix='/api/transactions')
@@ -43,6 +45,7 @@ def create_transaction():
 		)
 		session.add(trx)
 		session.flush()  # assign id
+		record_transaction_event(session, trx.id, "transaction-created")
 		return jsonify(_transaction_payload(trx)), 201
 
 
@@ -165,6 +168,15 @@ def get_transaction(trx_id: int):
 		return jsonify(_transaction_payload(obj))
 
 
+@bp.get('/<int:trx_id>/report')
+def get_transaction_report(trx_id: int):
+	with db_session() as session:
+		report = build_transaction_report(session, trx_id)
+	if report is None:
+		return jsonify({"error": "Not found"}), 404
+	return jsonify(report)
+
+
 @bp.patch('/<int:trx_id>')
 def update_transaction(trx_id: int):
 	payload = request.get_json() or {}
@@ -183,11 +195,10 @@ def update_transaction(trx_id: int):
 			details = f"{old_status or 'unset'} -> {updates['status']}; {reason}"
 			if current_user.get("name"):
 				details += f"; by {current_user['name']}"
-			session.add(ActivityLog(
-				transaction_id=trx_id,
-				action="status-updated",
-				details=details,
-			))
+			record_transaction_event(session, trx_id, "status-updated", details)
+		changed_fields = sorted(set(updates).difference({"status"}))
+		if changed_fields:
+			record_transaction_event(session, trx_id, "transaction-updated", ", ".join(changed_fields))
 		return jsonify(_transaction_payload(obj))
 
 

@@ -20,7 +20,7 @@ import os
 import sys
 import argparse
 from datetime import datetime
-from database import db_session, get_engine
+from database import db_session, get_migration_engine
 from models import Base, Client, Transaction, SupplierQuote, AssociatedCost, Supplier
 from quickbooks_service import QuickBooksService
 from routes_quickbooks import _build_invoice_plan
@@ -365,7 +365,7 @@ Examples:
 
     # Ensure database tables exist
     try:
-        engine = get_engine()
+        engine = get_migration_engine()
         Base.metadata.create_all(bind=engine)
     except Exception as e:
         print_error(f"Database initialization failed: {e}")

@@ -1,7 +1,7 @@
 from conftest import csrf_headers, login
 
 
-def _create_transaction(client, client_id: int, status: str) -> int:
+def _create_transaction(client, client_id: int, status: str, currency: str = "USD") -> int:
 	created = client.post(
 		"/api/transactions",
 		headers=csrf_headers(client),
@@ -9,6 +9,7 @@ def _create_transaction(client, client_id: int, status: str) -> int:
 			"client_id": client_id,
 			"item_description": f"Metric test: {status}",
 			"client_quote_amount": 100,
+			"client_quote_currency": currency,
 		},
 	)
 	assert created.status_code == 201
@@ -36,8 +37,8 @@ def test_active_metrics_use_terminal_workflow_states(client):
 	).get_json()
 
 	active_rfq = _create_transaction(client, created_client["id"], "rfq-from-client")
-	active_shipment = _create_transaction(client, created_client["id"], "shipment-clearance-delivery")
-	cancelled = _create_transaction(client, created_client["id"], "cancelled")
+	active_shipment = _create_transaction(client, created_client["id"], "shipment-clearance-delivery", "EUR")
+	cancelled = _create_transaction(client, created_client["id"], "cancelled", "GHS")
 	_create_transaction(client, created_client["id"], "loans-cleared")
 
 	summary = client.get("/api/transactions/summary").get_json()
@@ -50,6 +51,11 @@ def test_active_metrics_use_terminal_workflow_states(client):
 		"active_transactions": 2,
 		"completed_transactions": 1,
 		"total_revenue": 400.0,
+		"value_by_currency": [
+			{"currency": "EUR", "amount": 100.0},
+			{"currency": "GHS", "amount": 100.0},
+			{"currency": "USD", "amount": 200.0},
+		],
 	}]
 
 	link_url = f"/api/transactions/{cancelled}/suppliers"

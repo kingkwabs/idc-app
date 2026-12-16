@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from flask import Blueprint, jsonify, request
 from pydantic import ValidationError
 from sqlalchemy import and_, case, func, not_, select
@@ -79,6 +81,9 @@ def list_client_metrics():
 		not_(status_text.in_(TERMINAL_TRANSACTION_STATUSES)),
 	)
 	revenue_amount = func.coalesce(Transaction.client_po_amount, Transaction.client_quote_amount, 0)
+	currency = func.upper(
+		func.coalesce(func.nullif(func.trim(Transaction.client_quote_currency), ""), "USD")
+	)
 	with db_session() as session:
 		statement = (
 			select(
@@ -92,6 +97,26 @@ def list_client_metrics():
 			.group_by(Client.id, Client.name)
 			.order_by(Client.name)
 		)
+		currency_statement = (
+			select(
+				Transaction.client_id,
+				currency.label("currency"),
+				func.sum(revenue_amount).label("amount"),
+			)
+			.where(
+				Transaction.client_id.is_not(None),
+				func.coalesce(Transaction.client_po_amount, Transaction.client_quote_amount).is_not(None),
+			)
+			.group_by(Transaction.client_id, currency)
+			.order_by(Transaction.client_id, currency)
+		)
+		value_by_client: dict[int, list[dict[str, float | str]]] = {}
+		for value_row in session.execute(currency_statement).all():
+			value_by_client.setdefault(value_row.client_id, []).append({
+				"currency": value_row.currency,
+				"amount": float(value_row.amount or 0),
+			})
+
 		items = []
 		for row in session.execute(statement).all():
 			active = int(row.active_transactions or 0)
@@ -102,5 +127,76 @@ def list_client_metrics():
 				"active_transactions": active,
 				"completed_transactions": completed,
 				"total_revenue": float(row.total_revenue or 0),
+				"value_by_currency": value_by_client.get(row.id, []),
 			})
 		return jsonify({"items": items})
+
+
+@bp.get("/<int:client_id>")
+def get_client_overview(client_id: int):
+	with db_session() as session:
+		client = session.get(Client, client_id)
+		if client is None:
+			return jsonify({"error": "client_not_found"}), 404
+
+		transactions = session.execute(
+			select(Transaction)
+			.where(Transaction.client_id == client_id)
+			.order_by(
+				Transaction.date_received.is_(None),
+				Transaction.date_received.desc(),
+				Transaction.id.desc(),
+			)
+		).scalars().all()
+
+		items = []
+		active_transactions = 0
+		completed_transactions = 0
+		value_by_currency: dict[str, Decimal] = {}
+		for transaction in transactions:
+			status = (transaction.status or "").lower()
+			if status == COMPLETED_TRANSACTION_STATUS:
+				completed_transactions += 1
+			if status not in TERMINAL_TRANSACTION_STATUSES:
+				active_transactions += 1
+
+			if transaction.client_po_amount is not None:
+				amount_value = transaction.client_po_amount
+				amount_source = "client-po"
+			elif transaction.client_quote_amount is not None:
+				amount_value = transaction.client_quote_amount
+				amount_source = "client-quote"
+			else:
+				amount_value = None
+				amount_source = None
+
+			currency = (transaction.client_quote_currency or "USD").strip().upper() or "USD"
+			if amount_value is not None:
+				value_by_currency[currency] = value_by_currency.get(currency, Decimal(0)) + amount_value
+
+			items.append({
+				"transaction_id": transaction.id,
+				"rfq_number": transaction.rfq_number,
+				"client_po_number": transaction.client_po_number,
+				"date_received": transaction.date_received.isoformat() if transaction.date_received else None,
+				"item_description": transaction.item_description,
+				"status": transaction.status,
+				"amount": float(amount_value) if amount_value is not None else None,
+				"currency": currency if amount_value is not None else transaction.client_quote_currency,
+				"amount_source": amount_source,
+				"invoiced_at": transaction.invoiced_at.isoformat() if transaction.invoiced_at else None,
+			})
+
+		return jsonify({
+			"client": ClientOut.model_validate(client).model_dump(mode="json"),
+			"summary": {
+				"transactions": len(items),
+				"active_transactions": active_transactions,
+				"completed_transactions": completed_transactions,
+				"value_by_currency": [
+					{"currency": currency, "amount": float(amount)}
+					for currency, amount in sorted(value_by_currency.items())
+				],
+			},
+			"items": items,
+		})

@@ -8,9 +8,8 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, Optional
 
-from intuitlib.client import AuthClient
 from intuitlib.enums import Scopes
-from quickbooks import QuickBooks
+from qb_transport import TimeoutAuthClient as AuthClient, TimeoutQuickBooks as QuickBooks
 from quickbooks.exceptions import ObjectNotFoundException, QuickbooksException
 from quickbooks.objects.customer import Customer
 from quickbooks.objects.detailline import SalesItemLine, SalesItemLineDetail

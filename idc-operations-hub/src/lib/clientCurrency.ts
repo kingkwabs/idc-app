@@ -1,3 +1,14 @@
+export function supplierCurrency(value?: string | null) {
+  const code = value?.trim().toUpperCase();
+  return code && /^[A-Z]{3}$/.test(code) ? code : null;
+}
+
+export function formatSupplierQuote(amount: number, currency?: string | null) {
+  const code = supplierCurrency(currency);
+  if (!code) return formatAmountWithCurrency(amount, null);
+  return amount.toLocaleString("en-US", { style: "currency", currency: code });
+}
+
 // The USD editor leaves the quote currency unset. A non-USD quote cannot establish the PO currency.
 export function clientCurrencies(value?: string | null) {
   const code = value ? value.trim().toUpperCase() : "USD";

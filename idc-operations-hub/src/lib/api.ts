@@ -212,7 +212,7 @@ export interface QuickBooksInvoicePreview {
     supplier_id: number;
     supplier_name?: string | null;
     amount: number;
-    currency: string;
+    currency: string | null;
     lead_time_days?: number | null;
   } | null;
   totals: {
@@ -220,10 +220,10 @@ export interface QuickBooksInvoicePreview {
     billable_costs_total: number;
     invoice_total: number;
     internal_supplier_quote_total: number;
-    internal_supplier_po_amount: number;
-    internal_supplier_cost_basis: number;
+    internal_supplier_po_amount: number | null;
+    internal_supplier_cost_basis: number | null;
     internal_associated_costs_total: number;
-    estimated_margin: number;
+    estimated_margin: number | null;
   };
   notes: string;
   errors: string[];

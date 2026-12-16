@@ -143,7 +143,7 @@ Invoice behavior is deliberately narrow:
 - Invoice line descriptions are limited to Intuit's 4,000-character line limit.
 - All lines use the configured existing service item.
 - Version 1 accepts USD transactions only and does not perform currency conversion.
-- A non-USD supplier quote remains visible as internal context but is excluded from the USD margin calculation; the stored USD supplier PO amount is used instead.
+- Only a confirmed USD supplier quote can override the stored supplier PO amount for margin. Missing or malformed quote currencies are unconfirmed. Without either a comparable selected quote or a supplier PO amount, estimated margin is unavailable.
 - QuickBooks controls any tax behavior associated with the configured company, customer, and service item; verify the result in sandbox.
 - No documents or other attachments are uploaded in v1.
 

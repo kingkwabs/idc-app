@@ -1,5 +1,5 @@
 import type { TransactionReport } from "../lib/api";
-import { clientCurrencies, formatAmountWithCurrency } from "../lib/clientCurrency";
+import { clientCurrencies, formatAmountWithCurrency, supplierCurrency } from "../lib/clientCurrency";
 import { formatCalendarDate, formatEasternDateTime } from "../lib/dateTime";
 import { formatLeadTime, shipmentFields } from "../lib/shipment";
 import { getWorkflowStatusLabel } from "../lib/workflowStatus";
@@ -76,7 +76,7 @@ export function describeReport(report: TransactionReport) {
       title: "Supplier quotes",
       columns: ["Supplier", "Lead time", "Quoted amount"],
       rows: report.quotes.map((quote) => [
-        quote.supplier_name || missing, formatLeadTime(quote.lead_time_days), money(quote.amount, quote.currency?.trim().toUpperCase() || null),
+        quote.supplier_name || missing, formatLeadTime(quote.lead_time_days), money(quote.amount, supplierCurrency(quote.currency)),
       ]),
     });
   }

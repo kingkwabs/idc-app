@@ -209,14 +209,16 @@ def _build_invoice_plan(
 		else:
 			supplier = session.get(Supplier, quote.supplier_id)
 			selected_supplier_quote_total = _to_decimal(quote.amount)
-			quote_currency = (quote.currency or "USD").strip().upper()
-			selected_supplier_quote_comparable = quote_currency == invoice_currency
+			supplier_currency = quote_currency(quote.currency) if quote.currency else None
+			if supplier_currency == "UNCONFIRMED":
+				supplier_currency = None
+			selected_supplier_quote_comparable = supplier_currency == invoice_currency
 			selected_supplier_quote = {
 				"id": quote.id,
 				"supplier_id": quote.supplier_id,
 				"supplier_name": supplier.name if supplier else None,
 				"amount": _decimal_to_float(selected_supplier_quote_total),
-				"currency": quote_currency,
+				"currency": supplier_currency,
 				"lead_time_days": quote.lead_time_days,
 			}
 
@@ -254,14 +256,19 @@ def _build_invoice_plan(
 		})
 
 	internal_associated_costs_total = sum((_to_decimal(cost.amount) for cost in associated_costs), Decimal("0"))
-	internal_supplier_po_amount = _to_decimal(transaction.supplier_po_amount)
+	internal_supplier_po_amount = (
+		_to_decimal(transaction.supplier_po_amount) if transaction.supplier_po_amount is not None else None
+	)
 	internal_supplier_cost_basis = (
 		selected_supplier_quote_total
 		if selected_supplier_quote and selected_supplier_quote_comparable
 		else internal_supplier_po_amount
 	)
 	invoice_total = sum((_to_decimal(item["amount"]) for item in line_items), Decimal("0"))
-	estimated_margin = invoice_total - internal_supplier_cost_basis - internal_associated_costs_total
+	estimated_margin = (
+		invoice_total - internal_supplier_cost_basis - internal_associated_costs_total
+		if internal_supplier_cost_basis is not None else None
+	)
 	already_invoiced = bool(transaction.quickbooks_invoice_id)
 
 	if associated_costs and not billable_cost_ids:
@@ -269,9 +276,13 @@ def _build_invoice_plan(
 	if selected_supplier_quote:
 		warnings.append("Selected supplier quote is used for internal margin context only and will not appear on the customer invoice.")
 		if not selected_supplier_quote_comparable:
-			warnings.append(
-				f"The selected supplier quote is {selected_supplier_quote['currency']}, so the USD supplier PO amount is used for estimated margin instead."
-			)
+			currency_label = selected_supplier_quote["currency"] or "unconfirmed"
+			message = f"The selected supplier quote currency is {currency_label}."
+			if internal_supplier_po_amount is not None:
+				message += " The USD supplier PO amount is used for estimated margin instead."
+			warnings.append(message)
+	if internal_supplier_cost_basis is None:
+		warnings.append("Estimated margin is unavailable without a USD supplier quote or supplier PO amount.")
 	if transaction.supplier_po_number:
 		warnings.append("Supplier PO details are kept off the customer-facing QuickBooks memo.")
 	if already_invoiced:
@@ -289,10 +300,10 @@ def _build_invoice_plan(
 		"billable_costs_total": _decimal_to_float(billable_costs_total),
 		"invoice_total": _decimal_to_float(invoice_total),
 		"internal_supplier_quote_total": _decimal_to_float(selected_supplier_quote_total),
-		"internal_supplier_po_amount": _decimal_to_float(internal_supplier_po_amount),
-		"internal_supplier_cost_basis": _decimal_to_float(internal_supplier_cost_basis),
+		"internal_supplier_po_amount": _decimal_to_float(internal_supplier_po_amount) if internal_supplier_po_amount is not None else None,
+		"internal_supplier_cost_basis": _decimal_to_float(internal_supplier_cost_basis) if internal_supplier_cost_basis is not None else None,
 		"internal_associated_costs_total": _decimal_to_float(internal_associated_costs_total),
-		"estimated_margin": _decimal_to_float(estimated_margin),
+		"estimated_margin": _decimal_to_float(estimated_margin) if estimated_margin is not None else None,
 	}
 
 	preview_basis = {

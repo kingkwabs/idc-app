@@ -37,7 +37,7 @@ import type {
   SupplierOut,
   SupplierQuoteOut,
 } from "../lib/api";
-import { clientCurrencies, formatAmountWithCurrency } from "../lib/clientCurrency";
+import { clientCurrencies, formatAmountWithCurrency, formatSupplierQuote } from "../lib/clientCurrency";
 import { CreateSupplierModal } from "./CreateSupplierModal";
 import {
   AlertDialog,
@@ -176,17 +176,9 @@ function validateLeadTime(rawValue: string): { value?: number; error?: string } 
   return { value: parsed };
 }
 
-function formatMoney(amount: number, currency = "USD"): string {
-  if (!Number.isFinite(amount)) return "Not available";
-  const normalizedCurrency = currency.trim().toUpperCase() || "USD";
-  try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: normalizedCurrency,
-    }).format(amount);
-  } catch {
-    return `${normalizedCurrency} ${amount.toFixed(2)}`;
-  }
+function formatMoney(amount: number | null): string {
+  if (amount == null || !Number.isFinite(amount)) return "Not available";
+  return amount.toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
 function amountInputValue(value?: number | null): string {
@@ -1019,7 +1011,7 @@ export function FinancialsTab({
                       <Label htmlFor={quoteId} className="block min-w-0 cursor-pointer leading-5">
                         <span className="block truncate font-medium text-foreground">{quote.supplier_name || `Supplier #${quote.supplier_id}`}</span>
                         <span className="mt-1 block font-semibold tabular-nums text-foreground">
-                          {formatMoney(Number(quote.amount), quote.currency || "USD")}
+                          {formatSupplierQuote(Number(quote.amount), quote.currency)}
                         </span>
                         <span className="mt-1 block text-xs font-normal text-muted-foreground">
                           {quote.lead_time_days ? `${quote.lead_time_days} day lead time` : "Lead time not provided"}
@@ -1448,8 +1440,8 @@ export function FinancialsTab({
                   <p className="text-xs text-muted-foreground">All internal associated costs</p>
                   <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">{formatMoney(invoicePreview.totals.internal_associated_costs_total)}</p>
                 </div>
-                <div className={`rounded-md border p-3 ${invoicePreview.totals.estimated_margin >= 0 ? "border-[var(--color-success)] bg-[var(--color-success-soft)]" : "border-[var(--color-destructive)] bg-[var(--color-destructive-soft)]"}`}>
-                  <p className={invoicePreview.totals.estimated_margin >= 0 ? "text-xs text-[var(--color-success)]" : "text-xs text-destructive"}>Estimated margin</p>
+                <div className={`rounded-md border p-3 ${invoicePreview.totals.estimated_margin == null ? "" : invoicePreview.totals.estimated_margin >= 0 ? "border-[var(--color-success)] bg-[var(--color-success-soft)]" : "border-[var(--color-destructive)] bg-[var(--color-destructive-soft)]"}`}>
+                  <p className={invoicePreview.totals.estimated_margin == null ? "text-xs text-muted-foreground" : invoicePreview.totals.estimated_margin >= 0 ? "text-xs text-[var(--color-success)]" : "text-xs text-destructive"}>Estimated margin</p>
                   <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">{formatMoney(invoicePreview.totals.estimated_margin)}</p>
                 </div>
               </div>
@@ -1460,7 +1452,7 @@ export function FinancialsTab({
                   <div>
                     <p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">Internal supplier quote</p>
                     <p className="mt-1 text-sm leading-5 text-foreground">
-                      {invoicePreview.selected_supplier_quote.supplier_name || `Supplier #${invoicePreview.selected_supplier_quote.supplier_id}`} quoted {formatMoney(invoicePreview.selected_supplier_quote.amount, invoicePreview.selected_supplier_quote.currency)}
+                      {invoicePreview.selected_supplier_quote.supplier_name || `Supplier #${invoicePreview.selected_supplier_quote.supplier_id}`} quoted {formatSupplierQuote(invoicePreview.selected_supplier_quote.amount, invoicePreview.selected_supplier_quote.currency)}
                       {invoicePreview.selected_supplier_quote.lead_time_days ? ` with a ${invoicePreview.selected_supplier_quote.lead_time_days} day lead time` : ""}.
                     </p>
                   </div>

@@ -331,7 +331,8 @@ def test_create_route_rejects_stale_invoice_preview(app, monkeypatch):
 	service.create_invoice.assert_not_called()
 
 
-def test_invoice_plan_bills_only_selected_costs_and_keeps_mixed_currency_quote_internal(app):
+@pytest.mark.parametrize("currency", ["EUR", None, "", "  ", "??"])
+def test_invoice_plan_bills_only_selected_costs_and_keeps_mixed_currency_quote_internal(app, currency):
 	with database.db_session() as session:
 		customer = Client(name="Margin Client")
 		supplier = Supplier(name="Euro Supplier")
@@ -351,7 +352,7 @@ def test_invoice_plan_bills_only_selected_costs_and_keeps_mixed_currency_quote_i
 			transaction_id=transaction.id,
 			supplier_id=supplier.id,
 			amount=100,
-			currency="EUR",
+			currency=currency,
 		)
 		selected_cost = AssociatedCost(
 			transaction_id=transaction.id,
@@ -385,9 +386,24 @@ def test_invoice_plan_bills_only_selected_costs_and_keeps_mixed_currency_quote_i
 	assert plan["totals"]["internal_supplier_cost_basis"] == 400.0
 	assert plan["totals"]["internal_associated_costs_total"] == 150.0
 	assert plan["totals"]["estimated_margin"] == 550.0
-	assert plan["selected_supplier_quote"]["currency"] == "EUR"
+	assert plan["selected_supplier_quote"]["currency"] == ("EUR" if currency == "EUR" else None)
+	if currency != "EUR":
+		assert "currency is unconfirmed" in " ".join(plan["warnings"])
 	assert "SUP-PO-1" not in plan["notes"]
 	assert "used for estimated margin instead" in " ".join(plan["warnings"])
+
+
+@pytest.mark.parametrize("po, expected_margin", [(None, None), (0, 100)])
+def test_unknown_supplier_currency_requires_real_fallback_amount(app, po, expected_margin):
+	with database.db_session() as session:
+		session.add_all([Client(id=1, name="Buyer"), Supplier(id=1, name="Seller")])
+		transaction = Transaction(id=1, client_id=1, client_po_amount=100, supplier_po_amount=po)
+		session.add(transaction)
+		session.add(SupplierQuote(id=1, transaction_id=1, supplier_id=1, amount=30, currency=None))
+		session.flush()
+		plan = routes_quickbooks._build_invoice_plan(session, transaction, selected_quote_id=1)
+		assert plan["totals"]["internal_supplier_cost_basis"] == po
+		assert plan["totals"]["estimated_margin"] == expected_margin
 
 
 def test_invoice_plan_rejects_intuit_field_overflows(app):

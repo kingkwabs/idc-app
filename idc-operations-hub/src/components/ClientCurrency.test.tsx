@@ -12,7 +12,10 @@ vi.mock("../lib/api", () => {
   return {
     fetchSuppliers: empty,
     getTransactionSuppliers: empty,
-    listSupplierQuotes: empty,
+    listSupplierQuotes: async () => ({ items: [
+      { id: 5, supplier_id: 1, amount: 45, currency: null },
+      { id: 6, supplier_id: 2, amount: 55, currency: " " },
+    ] }),
     listAssociatedCosts: empty,
     updateTransaction: vi.fn(),
     fetchClients: empty,
@@ -41,6 +44,8 @@ it("preserves an ambiguous PO and disables invoice preview while allowing suppli
   expect(screen.getByText("150.00 (currency unconfirmed)")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Preview invoice" }).hasAttribute("disabled")).toBe(true);
 
+  expect(await screen.findByText("45.00 (currency unconfirmed)")).toBeTruthy();
+  expect(screen.getByText("55.00 (currency unconfirmed)")).toBeTruthy();
   const supplier = screen.getByLabelText("Supplier PO amount (USD)");
   await user.clear(supplier);
   await user.type(supplier, "65");

@@ -36,6 +36,7 @@ import type {
   SupplierOut,
   SupplierQuoteOut,
 } from "../lib/api";
+import { clientCurrencies, formatAmountWithCurrency } from "../lib/clientCurrency";
 import { CreateSupplierModal } from "./CreateSupplierModal";
 import {
   AlertDialog,
@@ -84,6 +85,7 @@ interface FinancialsTabProps {
   canManageQuickBooks?: boolean;
   clientPoAmount?: number | null;
   clientQuoteAmount?: number | null;
+  clientQuoteCurrency?: string | null;
   supplierPoAmount?: number | null;
   onAmountsSaved?: () => void | Promise<void>;
 }
@@ -245,6 +247,7 @@ export function FinancialsTab({
   canManageQuickBooks = false,
   clientPoAmount,
   clientQuoteAmount,
+  clientQuoteCurrency,
   supplierPoAmount,
   onAmountsSaved,
 }: FinancialsTabProps) {
@@ -272,7 +275,7 @@ export function FinancialsTab({
   }>({ description: "", amount: "", status: "due" });
   const [billableCostIds, setBillableCostIds] = useState<Set<number>>(() => new Set());
   const [customInvoiceNotes, setCustomInvoiceNotes] = useState("");
-  const [invoicePreview, setInvoicePreview] = useState<QuickBooksInvoicePreview | null>(null);
+  const [receivedPreview, setInvoicePreview] = useState<QuickBooksInvoicePreview | null>(null);
 
   const [reloadAttempt, setReloadAttempt] = useState(0);
   const [contextLoading, setContextLoading] = useState(true);
@@ -300,10 +303,11 @@ export function FinancialsTab({
   const [invoiceActionError, setInvoiceActionError] = useState<string | null>(null);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
 
-  const clientAmountValidation = useMemo(
-    () => validateStoredMoney(clientAmount, "Client PO amount", savedClientPoAmount),
-    [clientAmount, savedClientPoAmount],
-  );
+  const currency = clientCurrencies(clientQuoteCurrency);
+  const invoicePreview = currency.po && receivedPreview?.currency === currency.po ? receivedPreview : null;
+  const clientAmountValidation: MoneyValidation = currency.po
+    ? validateStoredMoney(clientAmount, "Client PO amount", savedClientPoAmount)
+    : { value: savedClientPoAmount };
   const supplierAmountValidation = useMemo(
     () => validateStoredMoney(supplierAmount, "Supplier PO amount", savedSupplierPoAmount),
     [savedSupplierPoAmount, supplierAmount],
@@ -463,8 +467,8 @@ export function FinancialsTab({
     setAmountSaving(true);
     try {
       await updateTransaction(transactionId, {
-        client_po_amount: clientAmountValidation.value ?? undefined,
-        supplier_po_amount: supplierAmountValidation.value ?? undefined,
+        ...(clientAmountValidation.value !== savedClientPoAmount && { client_po_amount: clientAmountValidation.value }),
+        ...(supplierAmountValidation.value !== savedSupplierPoAmount && { supplier_po_amount: supplierAmountValidation.value }),
       });
 
       setSavedClientPoAmount(clientAmountValidation.value);
@@ -706,6 +710,11 @@ export function FinancialsTab({
     setPreviewLoading(true);
     try {
       const preview = await previewQuickBooksInvoice(transactionId, invoicePayload);
+      if (preview.currency !== "USD") {
+        setInvoicePreview(null);
+        setInvoiceActionError("Quote currency changed. Reload the transaction to review it.");
+        return;
+      }
       setInvoicePreview(preview);
 
       if (preview.already_invoiced) {
@@ -723,7 +732,7 @@ export function FinancialsTab({
       }
     } catch (error: unknown) {
       const payload = getApiErrorPayload(error);
-      if (payload?.invoice_preview) setInvoicePreview(payload.invoice_preview);
+      setInvoicePreview(payload?.invoice_preview ?? null);
       const message = getErrorMessage(error, "The invoice preview could not be built. Check the QuickBooks connection.");
       setInvoiceActionError(message);
       toast.error("Failed to preview invoice", { description: message });
@@ -838,13 +847,19 @@ export function FinancialsTab({
           </p>
         </div>
         <CardContent className="space-y-4">
+          {!currency.po && (
+            <InlineNotice tone="warning">
+              The client quote does not establish the PO currency. Client PO changes, USD margin and QuickBooks invoicing are unavailable.
+            </InlineNotice>
+          )}
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] xl:items-end">
             <div className="space-y-2">
-              <Label htmlFor={`client-amount-${transactionId}`}>Client PO amount (USD)</Label>
+              <Label htmlFor={`client-amount-${transactionId}`}>Client PO amount ({currency.po ?? "currency unconfirmed"})</Label>
               <Input
                 id={`client-amount-${transactionId}`}
                 inputMode="decimal"
                 value={clientAmount}
+                readOnly={!currency.po}
                 onChange={(event) => {
                   setClientAmount(event.target.value);
                   clearAmountFieldError("client");
@@ -1274,7 +1289,9 @@ export function FinancialsTab({
             <div className="rounded-md border bg-secondary p-4">
               <p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">Client billable amount</p>
               <p className="mt-2 text-xl font-semibold tabular-nums text-foreground">
-                {savedClientBillableAmount == null ? "Not set" : formatMoney(Number(savedClientBillableAmount))}
+                {savedClientBillableAmount == null ? "Not set" : formatAmountWithCurrency(
+                  savedClientBillableAmount, savedClientPoAmount == null ? currency.quote : currency.po,
+                )}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">Source: {clientBillableSource}</p>
             </div>
@@ -1320,7 +1337,7 @@ export function FinancialsTab({
           {invoiceActionError ? <InlineNotice tone="error">{invoiceActionError}</InlineNotice> : null}
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Button type="button" variant="outline" onClick={handlePreviewInvoice} disabled={previewLoading || invoiceCreating || amountsChanged}>
+            <Button type="button" variant="outline" onClick={handlePreviewInvoice} disabled={!currency.po || previewLoading || invoiceCreating || amountsChanged}>
               {previewLoading ? <LoadingLabel label="Building preview…" /> : <><Eye aria-hidden="true" />Preview invoice</>}
             </Button>
 

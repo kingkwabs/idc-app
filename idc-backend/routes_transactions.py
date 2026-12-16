@@ -1,7 +1,9 @@
 from datetime import date
+from decimal import Decimal
 
 from flask import Blueprint, g, request, jsonify
 from sqlalchemy import select, delete, func, case, extract
+from client_currency import client_value_is_usd, quote_currency, usd_value_metrics
 from database import db_session
 from models import (
 	ActivityLog,
@@ -95,7 +97,7 @@ def list_transactions():
 		amount = func.coalesce(Transaction.client_po_amount, Transaction.client_quote_amount, 0)
 		sort_column = {
 			"date": Transaction.date_received,
-			"amount": amount,
+			"amount": case((client_value_is_usd(), amount)),
 			"client": func.lower(Client.name),
 		}[sort_key]
 		ordered = sort_column.asc().nullslast() if direction == "asc" else sort_column.desc().nullslast()
@@ -146,16 +148,16 @@ def get_transaction_years():
 def get_transactions_summary():
 	status_text = func.coalesce(func.lower(Transaction.status), "")
 	inactive_status = status_text.in_(TERMINAL_TRANSACTION_STATUSES)
-	revenue_amount = func.coalesce(Transaction.client_po_amount, Transaction.client_quote_amount, 0)
 	with db_session() as session:
 		stmt = select(
 			func.coalesce(func.sum(case((inactive_status, 0), else_=1)), 0).label("active_count"),
-			func.coalesce(func.sum(revenue_amount), 0).label("total_revenue"),
+			*usd_value_metrics(),
 		)
 		row = session.execute(stmt).one()
 		return jsonify({
 			"active_count": int(row.active_count or 0),
 			"total_revenue": float(row.total_revenue or 0),
+			"excluded_currency_count": int(row.excluded_currency_count),
 		})
 
 
@@ -182,11 +184,23 @@ def update_transaction(trx_id: int):
 	payload = request.get_json() or {}
 	data = TransactionUpdate(**payload)
 	with db_session() as session:
-		obj = session.get(Transaction, trx_id)
+		obj = session.get(Transaction, trx_id, with_for_update=True)
 		if obj is None:
 			return jsonify({"error": "Not found"}), 404
 		old_status = obj.status
 		updates = data.model_dump(exclude_unset=True, exclude={"status_reason"})
+		# An older editor can submit both POs while changing only the supplier amount.
+		# Never relabel a stored PO by changing its quote currency.
+		current = quote_currency(obj.client_quote_currency)
+		proposed = quote_currency(updates.get("client_quote_currency", obj.client_quote_currency))
+		amount = updates.get("client_po_amount", obj.client_po_amount)
+		if amount is not None:
+			amount = Decimal(str(amount))
+		if (
+			(obj.client_po_amount is not None and current != proposed)
+			or (proposed != "USD" and amount != obj.client_po_amount)
+		):
+			return jsonify({"error": "client_po_currency_unconfirmed"}), 409
 		for field, value in updates.items():
 			setattr(obj, field, value)
 		if "status" in updates and updates["status"] != old_status:

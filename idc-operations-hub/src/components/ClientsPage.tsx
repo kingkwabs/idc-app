@@ -53,6 +53,7 @@ export function ClientsPage() {
           active_transactions: 0,
           completed_transactions: 0,
           total_revenue: 0,
+          excluded_currency_count: 0,
         },
       ].sort((left, right) => left.name.localeCompare(right.name)),
     );

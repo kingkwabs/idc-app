@@ -180,7 +180,11 @@ def test_status_never_returns_realm_or_credentials(app, monkeypatch):
 	assert "refresh_token" not in payload
 
 
-def test_invoice_plan_rejects_non_usd_transactions(app):
+def test_invoice_plan_rejects_non_usd_transactions(app, monkeypatch):
+	_register_quickbooks(app)
+	_block_http(monkeypatch)
+	service = MagicMock()
+	monkeypatch.setattr(routes_quickbooks, "QuickBooksService", service)
 	with database.db_session() as session:
 		customer = Client(name="International Client")
 		session.add(customer)
@@ -194,10 +198,24 @@ def test_invoice_plan_rejects_non_usd_transactions(app):
 		session.add(transaction)
 		session.flush()
 
+		transaction_id = transaction.id
 		plan = routes_quickbooks._build_invoice_plan(session, transaction)
 
 	assert plan["can_create"] is False
 	assert "supports USD transactions only" in " ".join(plan["errors"])
+	assert "currency is unconfirmed" in " ".join(plan["errors"])
+	assert "totals" not in plan and "preview_hash" not in plan
+	client = app.test_client()
+	assert login(client).status_code == 200
+	for operation in ("invoice-preview", "create-invoice"):
+		response = client.post(
+			f"/quickbooks/transactions/{transaction_id}/{operation}",
+			headers=csrf_headers(client),
+			json={},
+		)
+		assert response.status_code == 400
+		assert response.get_json() == plan
+	service.assert_not_called()
 
 
 def test_create_route_locks_transaction_and_disables_attachments(app, monkeypatch):

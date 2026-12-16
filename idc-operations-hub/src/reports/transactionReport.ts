@@ -1,15 +1,14 @@
 import type { TransactionReport } from "../lib/api";
+import { clientCurrencies, formatAmountWithCurrency } from "../lib/clientCurrency";
 import { formatCalendarDate, formatEasternDateTime } from "../lib/dateTime";
 import { formatLeadTime, shipmentFields } from "../lib/shipment";
 import { getWorkflowStatusLabel } from "../lib/workflowStatus";
 
 const missing = "Not recorded";
 
-function money(value?: number | null, currency?: string | null) {
+function money(value?: number | null, currency: string | null = "USD") {
   if (value == null) return missing;
-  const code = currency?.trim().toUpperCase() || "USD";
-  const amount = value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `${code} ${amount}`;
+  return formatAmountWithCurrency(value, currency);
 }
 
 function invoiceLabel(report: TransactionReport) {
@@ -39,7 +38,8 @@ export interface ReportTable {
 
 // Keep the preview, print view and downloadable PDF on the same saved values and labels.
 export function describeReport(report: TransactionReport) {
-  const clientCurrency = report.client_quote_currency;
+  const currency = clientCurrencies(report.client_quote_currency);
+  const margin = currency.po ? report.estimated_margin : null;
   const sections: ReportSection[] = [
     {
       title: "Order references",
@@ -57,14 +57,14 @@ export function describeReport(report: TransactionReport) {
     {
       title: "Financial summary",
       fields: [
-        ["Client quote", money(report.client_quote_amount, clientCurrency)],
-        ["Client PO amount", money(report.client_po_amount, clientCurrency)],
+        ["Client quote", money(report.client_quote_amount, currency.quote)],
+        ["Client PO amount", money(report.client_po_amount, currency.po)],
         ["Supplier PO amount", money(report.supplier_po_amount)],
         ["Associated costs", money(report.associated_costs_total)],
-        ["Estimated margin", report.estimated_margin == null ? "Unavailable" : money(report.estimated_margin)],
+        ["Estimated margin", margin == null ? "Unavailable" : money(margin)],
         ["QuickBooks invoice", invoiceLabel(report)],
       ],
-      note: report.estimated_margin == null
+      note: margin == null
         ? "Margin requires both PO amounts in USD."
         : "Estimated margin is the client PO less the supplier PO and all associated costs.",
     },
@@ -76,7 +76,7 @@ export function describeReport(report: TransactionReport) {
       title: "Supplier quotes",
       columns: ["Supplier", "Lead time", "Quoted amount"],
       rows: report.quotes.map((quote) => [
-        quote.supplier_name || missing, formatLeadTime(quote.lead_time_days), money(quote.amount, quote.currency),
+        quote.supplier_name || missing, formatLeadTime(quote.lead_time_days), money(quote.amount, quote.currency?.trim().toUpperCase() || null),
       ]),
     });
   }

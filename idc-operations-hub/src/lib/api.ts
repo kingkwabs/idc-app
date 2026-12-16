@@ -65,6 +65,7 @@ export interface ClientMetricOut {
   active_transactions: number;
   completed_transactions: number;
   total_revenue: number;
+  excluded_currency_count: number;
 }
 
 export interface SupplierOut {
@@ -140,6 +141,7 @@ export interface SupplierOverview {
 export interface TransactionSummary {
   active_count: number;
   total_revenue: number;
+  excluded_currency_count: number;
 }
 
 export interface TransactionYearCount {

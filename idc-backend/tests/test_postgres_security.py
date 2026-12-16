@@ -197,3 +197,16 @@ def test_postgres_runtime_rejects_admin_membership_and_ddl_access(postgres):
 				cursor.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))
 		connection.commit()
 		connection.close()
+
+
+def test_postgres_revenue_excludes_ambiguous_po_currency(postgres):
+	from client_currency import usd_value_metrics
+
+	with database.db_session() as session:
+		session.add(Client(id=1, name="Orders"))
+		session.add_all([
+			Transaction(client_id=1, client_quote_currency=" usd ", client_po_amount=17),
+			Transaction(client_id=1, client_quote_currency="EUR", client_po_amount=23),
+		])
+		session.flush()
+		assert session.execute(select(*usd_value_metrics())).one() == (17, 1)

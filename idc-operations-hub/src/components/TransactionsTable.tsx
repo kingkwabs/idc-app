@@ -12,6 +12,7 @@ import {
   type TransactionOut,
   type TransactionYearCount,
 } from "../lib/api";
+import { clientCurrencies, formatAmountWithCurrency } from "../lib/clientCurrency";
 import { formatCalendarDate } from "../lib/dateTime";
 import { getWorkflowStatusBadgeClass, getWorkflowStatusLabel } from "../lib/workflowStatus";
 import { ManualStatusChangeModal } from "./ManualStatusChangeModal";
@@ -44,7 +45,7 @@ function getStatusBadge(status: string) {
 }
 
 function formatCurrency(amount: number | null | undefined) {
-  return currencyFormatter.format(amount ?? 0);
+  return amount == null ? "—" : currencyFormatter.format(amount);
 }
 
 function formatPercent(value: number | null | undefined) {
@@ -252,10 +253,12 @@ export function TransactionsTable({ mode = "recent", onTransactionChanged }: Tra
 
   const renderTransactionRow = (transaction: TransactionOut) => {
     const clientName = clients.get(transaction.client_id) || `Client #${transaction.client_id}`;
-    const clientPO = transaction.client_po_amount ?? transaction.client_quote_amount ?? null;
-    const supplierPO = transaction.supplier_po_amount ?? null;
-    const margin = (clientPO ?? 0) - (supplierPO ?? 0);
-    const marginPercentage = clientPO ? (margin / clientPO) * 100 : null;
+    const currency = clientCurrencies(transaction.client_quote_currency);
+    const clientValue = transaction.client_po_amount ?? transaction.client_quote_amount;
+    const clientCurrency = transaction.client_po_amount == null ? currency.quote : currency.po;
+    const supplierPO = transaction.supplier_po_amount;
+    const spread = clientCurrency === "USD" && clientValue != null && supplierPO != null ? clientValue - supplierPO : null;
+    const spreadPercentage = clientValue && spread != null ? (spread / clientValue) * 100 : null;
     const supplierNames = suppliersByTransaction.get(transaction.id) || [];
 
     return (
@@ -280,10 +283,12 @@ export function TransactionsTable({ mode = "recent", onTransactionChanged }: Tra
           </Link>
         </TableCell>
         <TableCell>{getStatusBadge(transaction.status || "")}</TableCell>
-        <TableCell data-numeric="true">{clientPO != null ? formatCurrency(clientPO) : "—"}</TableCell>
-        <TableCell data-numeric="true">{supplierPO != null ? formatCurrency(supplierPO) : "—"}</TableCell>
-        <TableCell data-numeric="true">{formatCurrency(margin)}</TableCell>
-        <TableCell data-numeric="true">{formatPercent(marginPercentage)}</TableCell>
+        <TableCell data-numeric="true">
+          {clientValue != null && clientCurrency !== "USD" ? formatAmountWithCurrency(clientValue, clientCurrency) : formatCurrency(clientValue)}
+        </TableCell>
+        <TableCell data-numeric="true">{formatCurrency(supplierPO)}</TableCell>
+        <TableCell data-numeric="true">{formatCurrency(spread)}</TableCell>
+        <TableCell data-numeric="true">{formatPercent(spreadPercentage)}</TableCell>
         <TableCell><SuppliersBadges suppliers={supplierNames} /></TableCell>
         <TableCell className="sticky right-0 z-[1] w-14 border-l border-border bg-card group-hover:bg-secondary">
           <DropdownMenu>
@@ -396,7 +401,7 @@ export function TransactionsTable({ mode = "recent", onTransactionChanged }: Tra
                   }}
                 >
                   <option value="date">RFQ date</option>
-                  <option value="amount">Client value</option>
+                  <option value="amount">Client value (USD first)</option>
                   <option value="client">Client</option>
                 </select>
               </div>

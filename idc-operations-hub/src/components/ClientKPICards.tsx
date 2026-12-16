@@ -18,20 +18,22 @@ interface ClientKPICardsProps {
 export function ClientKPICards({ clients, loading }: ClientKPICardsProps) {
   const totals = useMemo(() => {
     let totalRevenue = 0;
+    let excluded = 0;
     let activeTransactions = 0;
 
     for (const client of clients) {
       totalRevenue += client.total_revenue;
+      excluded += client.excluded_currency_count ?? 0;
       activeTransactions += client.active_transactions;
     }
 
-    return { totalClients: clients.length, totalRevenue, activeTransactions };
+    return { totalClients: clients.length, totalRevenue, activeTransactions, excluded };
   }, [clients]);
 
   const metrics = useMemo(
     () => [
       { label: "Client records", value: String(totals.totalClients), icon: Users, context: "Registered accounts" },
-      { label: "Recorded client value", value: currencyFormatter.format(totals.totalRevenue), icon: CircleDollarSign, context: "Quoted or ordered across transactions" },
+      { label: "Recorded client value", value: currencyFormatter.format(totals.totalRevenue), icon: CircleDollarSign, context: totals.excluded ? `USD subtotal · ${totals.excluded} excluded for currency` : "Quoted or ordered across transactions" },
       { label: "Active transactions", value: String(totals.activeTransactions), icon: Activity, context: "Currently in progress" },
     ],
     [totals],

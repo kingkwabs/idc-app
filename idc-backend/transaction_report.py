@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from client_currency import quote_currency
 from models import (
 	AssociatedCost, Client, Document, ShipmentInfo, Supplier, SupplierQuote,
 	Transaction, TransactionSupplierLink,
@@ -96,8 +97,8 @@ def build_transaction_report(session: Session, transaction_id: int) -> dict | No
 	).mappings().all()
 	report["costs"] = [dict(cost, amount=float(cost.amount)) for cost in costs]
 
-	# Both client amounts share a currency. Supplier POs and associated costs are in USD.
-	currency = (row.client_quote_currency or "").strip().upper() or "USD"
+	# Only the quote carries a currency. A non-USD quote leaves the client PO ambiguous.
+	currency = quote_currency(row.client_quote_currency)
 	report["client_quote_currency"] = currency
 	total = sum((cost.amount for cost in costs), Decimal(0))
 	report["associated_costs_total"] = float(total)

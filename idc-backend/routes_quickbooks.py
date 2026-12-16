@@ -14,6 +14,7 @@ from sqlalchemy import or_, select
 
 from auth_util import create_access_token, require_admin, verify_token
 from activity_service import record_transaction_event
+from client_currency import quote_currency
 from database import db_session
 from models import (
 	AssociatedCost,
@@ -144,6 +145,16 @@ def _build_customer_notes(transaction: Transaction, custom_notes: str) -> str:
 	return " | ".join(notes_parts)
 
 
+def _invoice_currency_error(transaction: Transaction) -> dict | None:
+	if quote_currency(transaction.client_quote_currency) == "USD":
+		return None
+	message = "QuickBooks invoice creation supports USD transactions only."
+	if transaction.client_po_amount is not None:
+		message += " The client PO currency is unconfirmed."
+	# No line items, totals or preview hash until the currency is resolved.
+	return {"error": "unsupported_invoice_currency", "can_create": False, "errors": [message]}
+
+
 def _build_invoice_plan(
 	session,
 	transaction: Transaction,
@@ -155,6 +166,8 @@ def _build_invoice_plan(
 	Build the exact customer-facing invoice payload and internal margin context.
 	Supplier quotes and normal associated costs stay internal unless explicitly selected.
 	"""
+	if error := _invoice_currency_error(transaction):
+		return error
 	errors = []
 	warnings = []
 	line_items = []
@@ -163,11 +176,7 @@ def _build_invoice_plan(
 
 	client_billable_amount = _to_decimal(transaction.client_po_amount)
 	client_billable_source = "client_po_amount"
-	invoice_currency = (transaction.client_quote_currency or "USD").strip().upper()
-	if invoice_currency != "USD":
-		errors.append(
-			"QuickBooks invoice creation supports USD transactions only in v1."
-		)
+	invoice_currency = "USD"
 	if client_billable_amount <= 0 and transaction.client_quote_amount is not None:
 		client_billable_amount = _to_decimal(transaction.client_quote_amount)
 		client_billable_source = "client_quote_amount"
@@ -437,6 +446,9 @@ def create_invoice(current_user, transaction_id):
 		if not transaction:
 			return jsonify({"error": "transaction_not_found"}), 404
 
+		if error := _invoice_currency_error(transaction):
+			return jsonify(error), 400
+
 		# Token refresh can commit a rotating refresh token, so it must happen
 		# before the transaction row enters the invoice critical section.
 		try:
@@ -468,6 +480,10 @@ def create_invoice(current_user, transaction_id):
 			billable_cost_ids=invoice_request.billable_cost_ids,
 			custom_notes=invoice_request.custom_notes,
 		)
+
+		# The quote currency may have changed while the client was being initialized.
+		if "error" in invoice_plan:
+			return jsonify(invoice_plan), 400
 
 		if invoice_plan["already_invoiced"]:
 			return jsonify({
@@ -591,10 +607,11 @@ def preview_invoice(current_user, transaction_id):
 		if not transaction:
 			return jsonify({"error": "transaction_not_found"}), 404
 
-		return jsonify(_build_invoice_plan(
+		plan = _build_invoice_plan(
 			session=session,
 			transaction=transaction,
 			selected_quote_id=invoice_request.selected_quote_id,
 			billable_cost_ids=invoice_request.billable_cost_ids,
 			custom_notes=invoice_request.custom_notes,
-		))
+		)
+		return jsonify(plan), 400 if "error" in plan else 200

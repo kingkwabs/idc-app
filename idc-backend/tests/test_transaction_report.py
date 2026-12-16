@@ -198,7 +198,9 @@ def test_saving_shipment_respects_workflow_stage(client, transaction, stage, exi
 	("USD", None, 80, None),
 	("USD", 200, None, None),
 	(None, 0, 80, -80),
-	(" ", 200, 0, 200),
+	("", 200, 0, 200),
+	(" ", 200, 0, None),
+	("US$", 200, 80, None),
 ])
 def test_margin_only_compares_saved_dollar_pos(client, transaction, currency, client_po, supplier_po, margin):
 	assert login(client).status_code == 200
@@ -212,7 +214,8 @@ def test_margin_only_compares_saved_dollar_pos(client, transaction, currency, cl
 		session.add(TransactionSupplierLink(transaction_id=1, supplier_id=1))
 		session.add(SupplierQuote(transaction_id=1, supplier_id=1, amount=90, currency="USD"))
 	report = client.get(REPORT).get_json()
-	assert report["client_quote_currency"] == ("EUR" if currency == " eur " else "USD")
+	assert report["client_quote_currency"] == {" eur ": "EUR", " ": "UNCONFIRMED", "US$": "UNCONFIRMED"}.get(currency, "USD")
+	assert report["client_po_amount"] == client_po
 	assert report["estimated_margin"] == margin
 
 
@@ -244,3 +247,21 @@ def test_report_keeps_one_snapshot_if_another_connection_changes_costs(tmp_path)
 	with Session(engine) as reader:
 		assert build_transaction_report(reader, 1)["estimated_margin"] == 15
 	engine.dispose()
+
+
+def test_ambiguous_po_cannot_be_overwritten_or_relabelled_by_older_editors(client, transaction):
+	assert login(client).status_code == 200
+	with database.db_session() as session:
+		trx = session.get(Transaction, 1)
+		trx.client_quote_currency = "EUR"
+		trx.client_po_amount = Decimal("12.34")
+	url = "/api/transactions/1"
+	for change in [{"client_po_amount": 100}, {"client_quote_currency": "USD"}, {"client_po_amount": None}]:
+		response = client.patch(url, headers=csrf_headers(client), json={**change, "supplier_po_amount": 20})
+		assert response.status_code == 409
+	assert client.get(REPORT).get_json()["supplier_po_amount"] is None
+	response = client.patch(url, headers=csrf_headers(client), json={"client_po_amount": 12.34, "supplier_po_amount": 9})
+	assert response.status_code == 200
+	report = client.get(REPORT).get_json()
+	assert report["supplier_po_amount"] == 9 and report["client_po_amount"] == 12.34
+	assert report["estimated_margin"] is None

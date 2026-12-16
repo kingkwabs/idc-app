@@ -329,6 +329,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
             transactionId={transactionId}
             canManageQuickBooks={user?.role === "admin"}
             clientPoAmount={transaction.client_po_amount ?? null}
+            clientQuoteCurrency={transaction.client_quote_currency}
             clientQuoteAmount={transaction.client_quote_amount ?? null}
             supplierPoAmount={transaction.supplier_po_amount ?? null}
             onAmountsSaved={reload}

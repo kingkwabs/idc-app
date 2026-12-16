@@ -80,10 +80,10 @@ it("keeps missing values distinct from recorded zeros and skips empty detail tab
 });
 
 it("keeps client, supplier and quote currencies separate without inventing a margin", () => {
-  const view = describeReport({ ...report, client_quote_currency: "EUR", estimated_margin: null });
+  const view = describeReport({ ...report, client_quote_currency: "EUR" });
   expect(Object.fromEntries(view.sections.flatMap(section => section.fields))).toMatchObject({
     "Client quote": "EUR 1,250.00",
-    "Client PO amount": "EUR 1,200.00",
+    "Client PO amount": "1,200.00 (currency unconfirmed)",
     "Supplier PO amount": "USD 800.00",
     "Associated costs": "USD 35.25",
     "Estimated margin": "Unavailable",

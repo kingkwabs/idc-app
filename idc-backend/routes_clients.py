@@ -2,6 +2,7 @@ from flask import Blueprint, jsonify, request
 from pydantic import ValidationError
 from sqlalchemy import and_, case, func, not_, select
 
+from client_currency import usd_value_metrics
 from database import db_session
 from models import Client, Transaction
 from schemas import ClientCreate, ClientOut, ClientUpdate
@@ -78,7 +79,6 @@ def list_client_metrics():
 		Transaction.id.is_not(None),
 		not_(status_text.in_(TERMINAL_TRANSACTION_STATUSES)),
 	)
-	revenue_amount = func.coalesce(Transaction.client_po_amount, Transaction.client_quote_amount, 0)
 	with db_session() as session:
 		statement = (
 			select(
@@ -86,7 +86,7 @@ def list_client_metrics():
 				Client.name,
 				func.coalesce(func.sum(case((active_status, 1), else_=0)), 0).label("active_transactions"),
 				func.coalesce(func.sum(case((completed_status, 1), else_=0)), 0).label("completed_transactions"),
-				func.coalesce(func.sum(revenue_amount), 0).label("total_revenue"),
+				*usd_value_metrics(),
 			)
 			.outerjoin(Transaction, Transaction.client_id == Client.id)
 			.group_by(Client.id, Client.name)
@@ -102,5 +102,6 @@ def list_client_metrics():
 				"active_transactions": active,
 				"completed_transactions": completed,
 				"total_revenue": float(row.total_revenue or 0),
+				"excluded_currency_count": int(row.excluded_currency_count),
 			})
 		return jsonify({"items": items})

@@ -43,7 +43,7 @@ def _summary(session: Session, transaction_id: int):
 			document_count.label("document_count"),
 			Transaction.client_quote_amount, Transaction.client_quote_currency,
 			Transaction.client_po_amount, Transaction.supplier_po_amount,
-			(func.coalesce(Transaction.quickbooks_invoice_id, "") != "").label("has_invoice_id"),
+			func.coalesce(Transaction.quickbooks_invoice_id.regexp_match(r"\S"), False).label("has_invoice_id"),
 			Transaction.quickbooks_invoice_number, Transaction.quickbooks_invoice_status,
 			Transaction.invoiced_at,
 		)

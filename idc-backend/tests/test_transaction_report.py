@@ -273,10 +273,16 @@ def test_ambiguous_po_cannot_be_overwritten_or_relabelled_by_older_editors(clien
 	assert report["estimated_margin"] is None
 
 
-def test_legacy_invoice_id_only_is_reported_without_exposing_identifier(client, transaction):
+@pytest.mark.parametrize("invoice_id, present", [
+	("private-legacy-id", True),
+	("", False),
+	("   ", False),
+	(" \t\r\n", False),
+])
+def test_legacy_invoice_presence_without_exposing_identifier(client, transaction, invoice_id, present):
 	assert login(client).status_code == 200
 	with database.db_session() as session:
-		session.get(Transaction, 1).quickbooks_invoice_id = "private-legacy-id"
+		session.get(Transaction, 1).quickbooks_invoice_id = invoice_id
 	response = client.get(REPORT)
-	assert response.get_json()["has_invoice_id"] is True
+	assert response.get_json()["has_invoice_id"] is present
 	assert b"private-legacy-id" not in response.data and b"quickbooks_invoice_id" not in response.data

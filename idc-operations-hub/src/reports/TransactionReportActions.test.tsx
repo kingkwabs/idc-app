@@ -74,8 +74,8 @@ it("keeps missing values distinct from recorded zeros and skips empty detail tab
     "Supplier PO amount": "Not recorded",
     "Associated costs": "USD 0.00",
     "Estimated margin": "Unavailable",
-    "QuickBooks invoice": expect.stringMatching(/reconciliation/i),
   });
+  expect(fields).not.toHaveProperty("QuickBooks invoice");
   expect(view.documents).toContain("0 documents");
   expect(view.tables).toHaveLength(0);
 });
@@ -179,12 +179,27 @@ it("aborts a pending report request when the transaction page is unmounted", asy
   expect(download).not.toHaveBeenCalled();
 });
 
-it("distinguishes a legacy invoice ID from no invoice without exposing the ID", () => {
-  const invoice = (has_invoice_id: boolean) => describeReport({
-    ...report, has_invoice_id, quickbooks_invoice_status: null, quickbooks_invoice_number: null, invoiced_at: null,
-  }).sections.flatMap(section => section.fields).find(([label]) => label === "QuickBooks invoice")?.[1];
-  expect(invoice(true)).toBe("Created");
-  expect(invoice(false)).toBe("No invoice recorded");
+it("keeps a confirmed legacy invoice without exposing the saved ID", () => {
+  const view = describeReport({
+    ...report, quickbooks_invoice_status: null, quickbooks_invoice_number: null, invoiced_at: null,
+  });
+  expect(view.sections.flatMap(section => section.fields)).toContainEqual(["QuickBooks invoice", "Created"]);
+});
+
+it("keeps prices visible without an invoice and ignores unconfirmed references", () => {
+  const fields = (changes: Partial<TransactionReport>) =>
+    Object.fromEntries(describeReport({ ...report, ...changes }).sections.flatMap(section => section.fields));
+  const prices = fields({
+    has_invoice_id: false, quickbooks_invoice_status: null, quickbooks_invoice_number: null, invoiced_at: null,
+  });
+  expect(prices).not.toHaveProperty("QuickBooks invoice");
+  expect(prices["Client quote"]).toBe("USD 1,250.00");
+  expect(prices["Client PO amount"]).toBe("USD 1,200.00");
+  expect(prices["Supplier PO amount"]).toBe("USD 800.00");
+  expect(fields({ has_invoice_id: false })).not.toHaveProperty("QuickBooks invoice");
+  for (const status of ["not_created", "pending", "failed", "unknown"] as const) {
+    expect(fields({ quickbooks_invoice_status: status })).not.toHaveProperty("QuickBooks invoice");
+  }
 });
 
 it("waits for concurrent saves on this transaction and releases after a failed write", async () => {

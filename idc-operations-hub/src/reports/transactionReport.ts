@@ -11,17 +11,14 @@ function money(value?: number | null, currency: string | null = "USD") {
   return formatAmountWithCurrency(value, currency);
 }
 
-function invoiceLabel(report: TransactionReport) {
+function invoiceFields(report: TransactionReport): ReportSection["fields"] {
   const status = report.quickbooks_invoice_status;
-  const number = report.quickbooks_invoice_number;
-  if (status === "unknown") return "Needs reconciliation";
-  if (status === "pending") return "Pending";
-  if (status === "failed") return "Failed";
-  if (report.has_invoice_id || number || report.invoiced_at || status === "succeeded") {
-    return [number ? `#${number}` : "Created", report.invoiced_at && formatEasternDateTime(report.invoiced_at)]
-      .filter(Boolean).join(" · ");
-  }
-  return "No invoice recorded";
+  // Older invoices have a saved QuickBooks ID but no status.
+  if (!report.has_invoice_id || (status != null && status !== "succeeded")) return [];
+
+  const number = report.quickbooks_invoice_number?.trim();
+  const label = number ? `#${number}` : "Created";
+  return [["QuickBooks invoice", report.invoiced_at ? `${label} · ${formatEasternDateTime(report.invoiced_at)}` : label]];
 }
 
 export interface ReportSection {
@@ -62,7 +59,7 @@ export function describeReport(report: TransactionReport) {
         ["Supplier PO amount", money(report.supplier_po_amount)],
         ["Associated costs", money(report.associated_costs_total)],
         ["Estimated margin", margin == null ? "Unavailable" : money(margin)],
-        ["QuickBooks invoice", invoiceLabel(report)],
+        ...invoiceFields(report),
       ],
       note: margin == null
         ? "Margin requires both PO amounts in USD."

@@ -3,6 +3,7 @@ import { ChevronDown, FileText, LoaderCircle, LogOut, Menu, ShieldCheck, User, U
 import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../lib/auth";
+import { Button } from "./ui/button";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import {
   DropdownMenu,
@@ -32,13 +33,17 @@ export function Header({
 }) {
   const { user, logout } = useAuth();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutFailed, setLogoutFailed] = useState(false);
   const navigate = useNavigate();
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
     try {
       await logout();
+      setLogoutFailed(false);
       navigate("/", { replace: true });
+    } catch {
+      setLogoutFailed(true);
     } finally {
       setIsLoggingOut(false);
     }
@@ -120,6 +125,23 @@ export function Header({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {logoutFailed ? (
+        <div
+          role="alert"
+          className="absolute inset-x-0 top-full flex flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 text-sm shadow-md sm:px-6"
+        >
+          <p className="text-destructive">We could not confirm sign-out. Your session may still be active.</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void handleLogout()}
+            disabled={isLoggingOut}
+          >
+            {isLoggingOut ? "Signing out..." : "Retry sign-out"}
+          </Button>
+        </div>
+      ) : null}
     </header>
   );
 }

@@ -20,6 +20,8 @@ export interface TransactionOut {
   date_received?: string | null;
   item_description?: string | null;
   status?: string | null;
+  shipment_locked?: boolean;
+  deletion_protected?: boolean;
   client_quote_amount?: number | null;
   client_quote_currency?: string | null;
   quickbooks_invoice_id?: string | null;
@@ -65,6 +67,7 @@ export interface ClientMetricOut {
   active_transactions: number;
   completed_transactions: number;
   total_revenue: number;
+  excluded_currency_count: number;
 }
 
 export interface SupplierOut {
@@ -140,6 +143,7 @@ export interface SupplierOverview {
 export interface TransactionSummary {
   active_count: number;
   total_revenue: number;
+  excluded_currency_count: number;
 }
 
 export interface TransactionYearCount {
@@ -209,7 +213,7 @@ export interface QuickBooksInvoicePreview {
     supplier_id: number;
     supplier_name?: string | null;
     amount: number;
-    currency: string;
+    currency: string | null;
     lead_time_days?: number | null;
   } | null;
   totals: {
@@ -217,10 +221,10 @@ export interface QuickBooksInvoicePreview {
     billable_costs_total: number;
     invoice_total: number;
     internal_supplier_quote_total: number;
-    internal_supplier_po_amount: number;
-    internal_supplier_cost_basis: number;
+    internal_supplier_po_amount: number | null;
+    internal_supplier_cost_basis: number | null;
     internal_associated_costs_total: number;
-    estimated_margin: number;
+    estimated_margin: number | null;
   };
   notes: string;
   errors: string[];
@@ -428,6 +432,34 @@ export async function fetchTransaction(id: number): Promise<TransactionOut> {
   return apiRequest(`/api/transactions/${id}`, {}, `Transaction ${id} not found`);
 }
 
+export interface ShipmentDetails {
+  lead_time_days: number | null;
+  tracking_number: string | null;
+  shipped_date: string | null;
+  eta_date: string | null;
+}
+
+export interface TransactionReport extends ShipmentDetails, Pick<TransactionOut,
+  "id" | "item_description" | "status" | "rfq_number" | "date_received" |
+  "client_po_number" | "supplier_po_number" | "client_quote_amount" | "client_quote_currency" |
+  "client_po_amount" | "supplier_po_amount" | "quickbooks_invoice_number" |
+  "quickbooks_invoice_status" | "invoiced_at"
+> {
+  generated_at: string;
+  client_name: string;
+  has_invoice_id: boolean;
+  document_count: number;
+  associated_costs_total: number;
+  estimated_margin: number | null;
+  suppliers: string[];
+  quotes: Pick<SupplierQuoteOut, "supplier_name" | "amount" | "currency" | "lead_time_days">[];
+  costs: Pick<AssociatedCostOut, "description" | "amount" | "status">[];
+}
+
+export function fetchTransactionReport(id: number, signal?: AbortSignal): Promise<TransactionReport> {
+  return apiRequest(`/api/transactions/${id}/report`, { signal, cache: "no-store" }, "Could not load the management report.");
+}
+
 export async function updateTransaction(id: number, payload: Partial<Pick<TransactionOut, "status" | "item_description" | "client_quote_amount" | "client_quote_currency" | "client_po_amount" | "supplier_po_amount">> & { status_reason?: string }): Promise<TransactionOut> {
   return apiRequest(`/api/transactions/${id}`, {
     method: "PATCH",
@@ -491,7 +523,25 @@ export async function fetchSupplierOverview(supplierId: number): Promise<Supplie
   return apiRequest(`/api/suppliers/${supplierId}`, {}, "Failed to fetch supplier overview");
 }
 
-export async function listDocuments(transactionId: number): Promise<{ items: Array<{ id: number; category: string; name: string; uploaded_by?: string; uploaded_at: string; mime_type?: string | null; size_bytes?: number | null; }>}> {
+export type DocumentCategory = "other" | "rfq" | "invoice" | "client-po" | "supplier-po";
+
+export interface DocumentUploadPolicy {
+  max_bytes: number;
+  formats: { mime_type: string; suffixes: string[]; categories: DocumentCategory[] }[];
+}
+
+export interface DocumentRecord {
+  id: number;
+  category: string;
+  name: string;
+  uploaded_by?: string;
+  uploaded_at: string | null;
+  has_content: boolean;
+  mime_type?: string | null;
+  size_bytes?: number | null;
+}
+
+export async function listDocuments(transactionId: number): Promise<{ items: DocumentRecord[]; upload_policy: DocumentUploadPolicy }> {
   return apiRequest(`/api/transactions/${transactionId}/documents`, {}, "Failed to fetch documents");
 }
 
@@ -502,22 +552,47 @@ export async function createDocument(transactionId: number, payload: { category:
   }, "Failed to create document");
 }
 
-export async function getShipment(transactionId: number): Promise<Partial<{ lead_time_days: number; tracking_number: string; shipped_date: string; eta_date: string }>> {
-  return apiRequest(`/api/transactions/${transactionId}/shipment`, {}, "Failed to get shipment");
+export async function getShipment(transactionId: number, signal?: AbortSignal): Promise<Partial<ShipmentDetails>> {
+  return apiRequest(`/api/transactions/${transactionId}/shipment`, { signal }, "Failed to get shipment");
 }
 
-export async function upsertShipment(transactionId: number, payload: Partial<{ lead_time_days: number; tracking_number: string; shipped_date: string; eta_date: string }>): Promise<{ ok: boolean; status?: string | null }>{
-  return apiRequest(`/api/transactions/${transactionId}/shipment`, {
+interface ShipmentSaveResult {
+  ok: true;
+  status: string | null;
+  shipment: ShipmentDetails;
+}
+
+export async function upsertShipment(transactionId: number, payload: Partial<ShipmentDetails>): Promise<ShipmentSaveResult> {
+  // Never fall back to the old write URL. Older servers could commit rejected edits.
+  const result = await apiRequest<ShipmentSaveResult>(`/api/transactions/${transactionId}/shipment/details`, {
     method: "PUT",
+    redirect: "error",
     body: JSON.stringify(payload),
   }, "Failed to update shipment");
+  const saved = result?.shipment;
+  if (result?.ok !== true || (result.status !== null && typeof result.status !== "string")
+    || !saved || (saved.lead_time_days !== null && !Number.isInteger(saved.lead_time_days))
+    || [saved.tracking_number, saved.shipped_date, saved.eta_date].some(value => value !== null && typeof value !== "string")) {
+    throw new Error("shipment_save_unconfirmed");
+  }
+  return result;
 }
 
-export async function listActivity(transactionId: number): Promise<{ items: Array<{ id: number; action: string; details?: string; created_at: string; }>}> {
+export interface ActivityEntry {
+  id: number;
+  action: string;
+  details?: string;
+  created_at: string;
+  source: 'legacy' | 'server' | 'user_note';
+  actor_employee_id: number | null;
+  actor_name: string | null;
+}
+
+export async function listActivity(transactionId: number): Promise<{ items: ActivityEntry[] }> {
   return apiRequest(`/api/transactions/${transactionId}/activity`, {}, "Failed to fetch activity");
 }
 
-export async function addActivity(transactionId: number, payload: { action: string; details?: string }): Promise<{ ok: boolean }>{
+export async function addActivity(transactionId: number, payload: { action?: 'user-note'; details: string }): Promise<{ ok: boolean }>{
   return apiRequest(`/api/transactions/${transactionId}/activity`, {
     method: "POST",
     body: JSON.stringify(payload),
@@ -558,7 +633,7 @@ export async function updateRefs(transactionId: number, payload: { rfq_number?: 
   }, "Failed to update references");
 }
 
-export async function uploadDocument(transactionId: number, payload: { category: string; name: string; mime_type?: string; size_bytes?: number; content_base64?: string; po_number?: string }): Promise<{ id: number }>{
+export async function uploadDocument(transactionId: number, payload: { category: DocumentCategory; name: string; mime_type: string; content_base64: string; po_number?: string }): Promise<{ id: number }>{
   return apiRequest(`/api/transactions/${transactionId}/documents`, {
     method: "POST",
     body: JSON.stringify(payload),

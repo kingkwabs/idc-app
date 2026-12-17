@@ -3,7 +3,7 @@
 QuickBooks Integration Test Script
 
 Tests the QuickBooks OAuth flow, customer creation, and invoice generation.
-Run this locally to verify the integration before deploying.
+Review the disposable database, sandbox company and effects in QUICKBOOKS_SETUP.md first.
 
 Usage:
     python test_quickbooks.py --help
@@ -19,11 +19,38 @@ __test__ = False
 import os
 import sys
 import argparse
+from contextlib import contextmanager
 from datetime import datetime
-from database import db_session, get_engine
-from models import Base, Client, Transaction, SupplierQuote, AssociatedCost, Supplier
+from zoneinfo import ZoneInfo
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from models import Client, Transaction, SupplierQuote, AssociatedCost, Supplier
 from quickbooks_service import QuickBooksService
 from routes_quickbooks import _build_invoice_plan
+
+EASTERN = ZoneInfo("America/New_York")
+
+
+@contextmanager
+def db_session():
+    """Only a pre-provisioned, disposable local DB. Never resolve AWS or run DDL."""
+    if (os.getenv("QB_ENVIRONMENT", "").strip().lower() != "sandbox"
+            or os.getenv("QB_ALLOW_SANDBOX_SMOKE", "").lower() not in {"1", "true", "yes"}
+            or os.getenv("APP_ENV", "").strip().lower() == "production"
+            or os.getenv("RENDER") or os.getenv("DB_MIGRATION_SECRET_NAME")
+            or os.getenv("PGSERVICE") or os.getenv("PGHOSTADDR")):
+        raise RuntimeError("Refusing unsafe QuickBooks smoke environment")
+    port = int(os.environ["QB_SMOKE_LOCAL_PORT"])
+    if not 1 <= port <= 65535:
+        raise ValueError("Invalid smoke database port")
+    engine = create_engine(f"postgresql+psycopg2://idc_smoke@127.0.0.1:{port}/idc_qb_sandbox")
+    try:
+        with Session(engine) as session:
+            yield session
+            session.commit()
+    finally:
+        engine.dispose()
+
 
 # Colors for terminal output
 class Colors:
@@ -69,12 +96,7 @@ def check_env_vars():
     for var in required_vars:
         value = os.getenv(var)
         if value:
-            # Mask sensitive values
-            if 'SECRET' in var or 'KEY' in var:
-                display_value = value[:4] + '...' + value[-4:] if len(value) > 8 else '***'
-            else:
-                display_value = value
-            print_success(f"{var} = {display_value}")
+            print_success(f"{var} is configured")
         else:
             print_error(f"{var} is not set")
             missing.append(var)
@@ -104,21 +126,6 @@ def check_connection():
             return False
 
         print_success("QuickBooks is connected!")
-
-        # Get token info
-        from models import QuickBooksToken
-        token = session.query(QuickBooksToken).first()
-        if token:
-            print_info(f"Token expires at: {token.token_expires_at}")
-            print_info(f"Refresh expires at: {token.refresh_expires_at}")
-
-            # Check if token is expired
-            if datetime.utcnow() >= token.token_expires_at:
-                print_warning("Access token is expired (will be auto-refreshed on next API call)")
-
-            if datetime.utcnow() >= token.refresh_expires_at:
-                print_error("Refresh token is expired! You need to reconnect QuickBooks")
-                return False
 
         return True
 
@@ -151,8 +158,8 @@ def create_test_data():
         # Create test transaction
         test_transaction = Transaction(
             client_id=test_client.id,
-            rfq_number=f"TEST-RFQ-{datetime.now().strftime('%Y%m%d%H%M%S')}",
-            client_po_number=f"TEST-PO-{datetime.now().strftime('%Y%m%d%H%M%S')}",
+            rfq_number=f"TEST-RFQ-{datetime.now(EASTERN).strftime('%Y%m%d%H%M%S')}",
+            client_po_number=f"TEST-PO-{datetime.now(EASTERN).strftime('%Y%m%d%H%M%S')}",
             client_po_amount=5000.00,
             item_description="Test Equipment for QuickBooks Integration",
             status="prepare-proposal",
@@ -192,7 +199,7 @@ def create_test_data():
         return test_transaction.id, test_client.id
 
 
-def test_customer_creation(client_id=None):
+def test_customer_creation(client_id):
     """Test customer creation/lookup in QuickBooks"""
     print_header("Testing Customer Creation/Lookup")
 
@@ -202,12 +209,7 @@ def test_customer_creation(client_id=None):
     with db_session() as session:
         qb_service = QuickBooksService(session)
 
-        # Get client
-        if client_id:
-            client = session.query(Client).filter(Client.id == client_id).first()
-        else:
-            client = session.query(Client).first()
-
+        client = session.get(Client, client_id)
         if not client:
             print_error("No client found in database")
             print_info("Run: python test_quickbooks.py full-test")
@@ -231,7 +233,7 @@ def test_customer_creation(client_id=None):
             return False
 
 
-def test_invoice_creation(transaction_id=None):
+def test_invoice_creation(transaction_id):
     """Test invoice creation in QuickBooks"""
     print_header("Testing Invoice Creation")
 
@@ -241,14 +243,7 @@ def test_invoice_creation(transaction_id=None):
     with db_session() as session:
         qb_service = QuickBooksService(session)
 
-        # Get transaction
-        if transaction_id:
-            transaction = session.query(Transaction).filter(Transaction.id == transaction_id).first()
-        else:
-            transaction = session.query(Transaction).filter(
-                Transaction.quickbooks_invoice_id == None
-            ).first()
-
+        transaction = session.get(Transaction, transaction_id)
         if not transaction:
             print_error("No transaction found")
             print_info("Run: python test_quickbooks.py full-test")
@@ -363,13 +358,10 @@ Examples:
 
     args = parser.parse_args()
 
-    # Ensure database tables exist
-    try:
-        engine = get_engine()
-        Base.metadata.create_all(bind=engine)
-    except Exception as e:
-        print_error(f"Database initialization failed: {e}")
-        return 1
+    if args.command == "test-customer" and not args.client_id:
+        parser.error("test-customer requires --client-id")
+    if args.command == "test-invoice" and not args.transaction_id:
+        parser.error("test-invoice requires --transaction-id")
 
     # Run command
     try:

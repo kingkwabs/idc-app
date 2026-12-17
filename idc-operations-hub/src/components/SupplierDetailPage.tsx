@@ -14,6 +14,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { toast } from "sonner";
 
 import { fetchSupplierOverview, updateSupplier, type SupplierCreate, type SupplierOverview } from "../lib/api";
+import { formatSupplierQuote } from "../lib/clientCurrency";
 import { formatCalendarDate, formatEasternDateTime } from "../lib/dateTime";
 import { getWorkflowStatusBadgeClass, getWorkflowStatusLabel } from "../lib/workflowStatus";
 import { SupplierForm } from "./SupplierForm";
@@ -21,18 +22,6 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Skeleton } from "./ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
-
-function formatMoney(amount: number, currency?: string | null): string {
-  const normalizedCurrency = currency?.trim().toUpperCase() || "USD";
-  try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: normalizedCurrency,
-    }).format(amount);
-  } catch {
-    return `${normalizedCurrency} ${amount.toFixed(2)}`;
-  }
-}
 
 function safeWebsite(value?: string | null): string | null {
   if (!value) return null;
@@ -305,7 +294,7 @@ export function SupplierDetailPage() {
                       <ul className="space-y-3">
                         {item.quotes.map((quote) => (
                           <li key={quote.id} className="border-b border-border pb-3 last:border-0 last:pb-0">
-                            <p className="font-semibold tabular-nums text-foreground">{formatMoney(quote.amount, quote.currency)}</p>
+                            <p className="font-semibold tabular-nums text-foreground">{formatSupplierQuote(Number(quote.amount), quote.currency)}</p>
                             <p className="mt-1 text-xs leading-5 text-muted-foreground">
                               {formatEasternDateTime(quote.created_at)}
                               {quote.lead_time_days ? `, ${quote.lead_time_days} day lead time` : ""}

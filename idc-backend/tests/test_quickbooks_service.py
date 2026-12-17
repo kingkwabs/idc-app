@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 import database
 import quickbooks_service as service_module
 from models import (
-	Client,
+	ActivityLog, Client,
 	QuickBooksCustomerMapping,
 	QuickBooksInvoiceAttempt,
 	QuickBooksToken,
@@ -21,6 +21,7 @@ from models import (
 from qb_token_crypto import QB_TOKEN_ENVELOPE_PREFIX, QBTokenCrypto
 from quickbooks.exceptions import ObjectNotFoundException
 from quickbooks_service import (
+	InvoiceReconciliationRequired,
 	QuickBooksAttachmentsDisabledError,
 	QuickBooksCompanyConflictError,
 	QuickBooksConfigurationError,
@@ -260,7 +261,7 @@ def test_customer_mapping_is_realm_scoped_and_query_literals_are_escaped(
 		))
 		service = QuickBooksService(session)
 		get_customer = MagicMock()
-		query_customer = MagicMock(return_value=[SimpleNamespace(Id="customer-b")])
+		query_customer = MagicMock(return_value=[SimpleNamespace(Id="customer-b", CurrencyRef={"value": "USD"})])
 		monkeypatch.setattr(service_module.Customer, "get", get_customer)
 		monkeypatch.setattr(service_module.Customer, "query", query_customer)
 
@@ -300,7 +301,7 @@ def test_only_explicit_not_found_repairs_a_stale_customer_mapping(
 		get_customer = MagicMock(
 			side_effect=ObjectNotFoundException("missing", error_code=610)
 		)
-		query_customer = MagicMock(return_value=[SimpleNamespace(Id="replacement-id")])
+		query_customer = MagicMock(return_value=[SimpleNamespace(Id="replacement-id", CurrencyRef={"value": "USD"})])
 		monkeypatch.setattr(service_module.Customer, "get", get_customer)
 		monkeypatch.setattr(service_module.Customer, "query", query_customer)
 
@@ -367,7 +368,11 @@ def test_durable_invoice_attempt_uses_returned_invoice_and_syncs_transaction(
 		def save_invoice(_invoice, qb=None, request_id=None, params=None):
 			assert commit_count >= 1
 			request_ids.append(request_id)
-			return SimpleNamespace(Id="invoice-returned", DocNumber="INV-41", TotalAmt="1250.00")
+			assert _invoice.CurrencyRef == {"value": "USD"}
+			return service_module.Invoice.from_json({
+				"Id": "invoice-returned", "DocNumber": "INV-41", "TotalAmt": "1250.00",
+				"CurrencyRef": {"value": "USD"}, "CustomerRef": {"value": "customer-1"},
+			})
 
 		monkeypatch.setattr(service_module.Invoice, "save", save_invoice)
 		result = service.create_invoice(
@@ -416,11 +421,14 @@ def test_durable_invoice_attempt_uses_returned_invoice_and_syncs_transaction(
 			currency="USD",
 		)
 		assert replayed["created"] is False
+		entry = session.query(ActivityLog).one()
+		assert entry.action == "invoice-created" and entry.source == "server"
+		assert entry.actor_employee_id == 1 and entry.actor_name == "Primary Admin"
 		assert request_ids == [attempt.request_id]
 		assert transaction.quickbooks_invoice_id == "invoice-returned"
 
 
-def test_unknown_attempt_retries_same_request_and_rejects_payload_drift(
+def test_retry_of_known_pre_invoice_failure_reuses_approval_and_request_id(
 	app,
 	monkeypatch,
 	mocked_sdk,
@@ -438,7 +446,8 @@ def test_unknown_attempt_retries_same_request_and_rejects_payload_drift(
 			"_get_service_item",
 			MagicMock(return_value={"value": "item-1", "name": "IDC Services"}),
 		)
-		save_invoice = MagicMock(side_effect=TimeoutError("outcome unknown"))
+		service.find_or_create_customer.side_effect = TimeoutError("customer query unavailable")
+		save_invoice = MagicMock()
 		monkeypatch.setattr(service_module.Invoice, "save", save_invoice)
 		line_items = [{"description": "Pump package", "amount": 1250.0, "quantity": 1}]
 
@@ -446,31 +455,31 @@ def test_unknown_attempt_retries_same_request_and_rejects_payload_drift(
 			service.create_invoice(
 				transaction,
 				line_items,
-				qb_client=SimpleNamespace(company_id="realm"),
+				qb_client=SimpleNamespace(company_id="realm"), currency="USD",
 			)
 		attempt = session.query(QuickBooksInvoiceAttempt).one()
-		assert attempt.status == "unknown"
+		assert attempt.status == "failed"
 		assert attempt.attempt_count == 1
-		original_request_id = save_invoice.call_args.kwargs["request_id"]
+		original_request_id = attempt.request_id
 
 		with pytest.raises(QuickBooksInvoiceAttemptConflict):
 			service.create_invoice(
 				transaction,
 				[{"description": "Pump package", "amount": 1300.0, "quantity": 1}],
-				qb_client=SimpleNamespace(company_id="realm"),
+				qb_client=SimpleNamespace(company_id="realm"), currency="USD",
 			)
-		assert save_invoice.call_count == 1
+		save_invoice.assert_not_called()
 
-		save_invoice.side_effect = None
+		service.find_or_create_customer.side_effect = None
 		save_invoice.return_value = SimpleNamespace(
-			Id="invoice-retry",
+			Id="invoice-retry", CurrencyRef={"value": "USD"}, CustomerRef={"value": "customer-1"},
 			DocNumber="INV-RETRY",
 			TotalAmt="1250.00",
 		)
 		result = service.create_invoice(
 			transaction,
 			line_items,
-			qb_client=SimpleNamespace(company_id="realm"),
+			qb_client=SimpleNamespace(company_id="realm"), currency="USD",
 		)
 		assert result["created"] is True
 		assert save_invoice.call_args.kwargs["request_id"] == original_request_id
@@ -523,3 +532,124 @@ def test_database_enforces_single_quickbooks_company_connection(app):
 					refresh_expires_at=now + timedelta(days=30),
 				),
 			])
+
+
+def test_failed_activity_persistence_leaves_durable_attempt_for_reconciliation(app, mocked_sdk, monkeypatch):
+	with database.db_session() as session:
+		_, trx = _add_transaction(session)
+		service = QuickBooksService(session)
+		monkeypatch.setattr(service, "find_or_create_customer", MagicMock(return_value="customer"))
+		monkeypatch.setattr(service, "_get_service_item", MagicMock(return_value={"value": "item"}))
+		save = MagicMock(return_value=SimpleNamespace(Id="remote", DocNumber="INV-X", TotalAmt="1250.00",
+			CurrencyRef={"value": "USD"}, CustomerRef={"value": "customer"}))
+		monkeypatch.setattr(service_module.Invoice, "save", save)
+		monkeypatch.setattr(service_module, "record_transaction_event", MagicMock(side_effect=RuntimeError("audit unavailable")))
+		with pytest.raises(RuntimeError, match="audit unavailable"):
+			service.create_invoice(trx, [{"description": "Parts", "amount": 1250.0, "quantity": 1}],
+				qb_client=SimpleNamespace(company_id="sample"), created_by_employee_id=1, currency="USD")
+		session.rollback()
+		assert session.query(QuickBooksInvoiceAttempt).one().status == "pending"
+		assert session.query(Transaction).one().quickbooks_invoice_id is None
+		assert session.query(ActivityLog).count() == 0
+		save.assert_called_once()
+
+
+@pytest.mark.parametrize("change", [
+	{"CurrencyRef": {"value": "EUR"}}, {"CurrencyRef": None}, {"TotalAmt": None},
+	{"TotalAmt": "1250.001"}, {"TotalAmt": "1300.00"}, {"TotalAmt": "NaN"},
+	{"TotalAmt": "invalid"}, {"CustomerRef": {"value": "different"}},
+	{"CustomerRef": None}, {"Id": ""}, {"DocNumber": None}, "timeout", "sdk_failure",
+])
+def test_unverified_invoice_never_succeeds_or_resubmits(app, mocked_sdk, monkeypatch, change):
+	from quickbooks.exceptions import SevereException
+	with database.db_session() as session:
+		_, trx = _add_transaction(session)
+		service = QuickBooksService(session)
+		monkeypatch.setattr(service, "_get_service_item", MagicMock(return_value={"value": "item"}))
+		monkeypatch.setattr(service_module.Customer, "query", MagicMock(return_value=[
+			SimpleNamespace(Id="customer", CurrencyRef=SimpleNamespace(value="USD"))
+		]))
+		saved = dict(Id="invoice", DocNumber="INV", TotalAmt="1250.00",
+			CustomerRef={"value": "customer"}, CurrencyRef={"value": "USD"})
+		if isinstance(change, dict):
+			save = MagicMock(return_value=SimpleNamespace(**(saved | change)))
+			expected_error = InvoiceReconciliationRequired
+		else:
+			expected_error = TimeoutError if change == "timeout" else SevereException
+			save = MagicMock(side_effect=expected_error("synthetic"))
+		monkeypatch.setattr(service_module.Invoice, "save", save)
+
+		def submit():
+			return service.create_invoice(trx, [{"description": "Test", "amount": 1250}],
+				qb_client=SimpleNamespace(company_id="sample"), created_by_employee_id=1, currency="USD")
+
+		with pytest.raises(expected_error):
+			submit()
+		session.rollback()
+		attempt = session.query(QuickBooksInvoiceAttempt).one()
+		assert trx.quickbooks_invoice_status == attempt.status == "unknown"
+		assert attempt.invoice_id is trx.quickbooks_invoice_id is trx.invoiced_at is None
+		assert attempt.completed_at is None
+		assert session.query(ActivityLog).count() == 0
+		with pytest.raises(InvoiceReconciliationRequired):
+			submit()
+		save.assert_called_once()
+		assert attempt.attempt_count == 1
+
+
+@pytest.mark.parametrize("currency", [None, {"value": "EUR"}, {"value": ""}])
+def test_missing_or_mismatched_customer_currency_holds_before_invoice(app, mocked_sdk, monkeypatch, currency):
+	with database.db_session() as session:
+		_, trx = _add_transaction(session)
+		service = QuickBooksService(session)
+		monkeypatch.setattr(service, "_get_service_item", MagicMock(return_value={"value": "item"}))
+		monkeypatch.setattr(service_module.Customer, "query", MagicMock(return_value=[
+			SimpleNamespace(Id="customer", CurrencyRef=currency)
+		]))
+		save = MagicMock()
+		monkeypatch.setattr(service_module.Invoice, "save", save)
+		with pytest.raises(InvoiceReconciliationRequired):
+			service.create_invoice(trx, [{"description": "Test", "amount": 1250}],
+				qb_client=SimpleNamespace(company_id="sample"), currency="USD")
+		assert session.query(QuickBooksInvoiceAttempt).one().status == "unknown"
+		assert session.query(QuickBooksCustomerMapping).count() == 0
+		save.assert_not_called()
+
+
+def test_unconfirmed_customer_creation_holds_without_invoice(app, mocked_sdk, monkeypatch):
+	with database.db_session() as session:
+		_, trx = _add_transaction(session)
+		service = QuickBooksService(session)
+		monkeypatch.setattr(service, "_get_service_item", MagicMock(return_value={"value": "item"}))
+		monkeypatch.setattr(service_module.Customer, "query", MagicMock(return_value=[]))
+		def timeout(customer, qb):
+			assert customer.CurrencyRef == {"value": "USD"}
+			raise TimeoutError("synthetic customer timeout")
+		monkeypatch.setattr(service_module.Customer, "save", timeout)
+		save = MagicMock()
+		monkeypatch.setattr(service_module.Invoice, "save", save)
+		with pytest.raises(InvoiceReconciliationRequired):
+			service.create_invoice(trx, [{"description": "Test", "amount": 1250}],
+				qb_client=SimpleNamespace(company_id="sample"), currency="USD")
+		assert session.query(QuickBooksInvoiceAttempt).one().status == "unknown"
+		save.assert_not_called()
+
+
+@pytest.mark.parametrize("field", ["invoice_id", "invoice_number"])
+def test_failed_attempt_with_remote_reference_cannot_retry(app, mocked_sdk, monkeypatch, field):
+	with database.db_session() as session:
+		_, trx = _add_transaction(session)
+		service = QuickBooksService(session)
+		session.add(QuickBooksInvoiceAttempt(
+			transaction_id=trx.id, realm_fingerprint=hashlib.sha256(b"sample").hexdigest(),
+			request_id="legacy", payload_hash="a" * 64, payload_json="{}", status="failed",
+			**{field: "legacy-reference"},
+		))
+		session.commit()
+		lookup = MagicMock()
+		monkeypatch.setattr(service, "_get_service_item", lookup)
+		with pytest.raises(InvoiceReconciliationRequired):
+			service.create_invoice(trx, [{"description": "Test", "amount": 1250}],
+				qb_client=SimpleNamespace(company_id="sample"), currency="USD")
+		lookup.assert_not_called()
+		assert getattr(session.query(QuickBooksInvoiceAttempt).one(), field) == "legacy-reference"

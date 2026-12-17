@@ -1,10 +1,12 @@
 """Central production configuration validation for fail-fast deployments."""
 
 import os
+import math
 from pathlib import Path
 from urllib.parse import urlparse
 
 from qb_token_crypto import QBTokenConfigurationError, QBTokenCrypto
+from rate_limits import trusted_proxy_networks
 
 
 class ProductionConfigurationError(RuntimeError):
@@ -23,10 +25,50 @@ def _is_https_url(value: str) -> bool:
 def validate_production_environment() -> None:
 	"""Validate production invariants without including secret values in errors."""
 	errors: list[str] = []
+	if _value("DB_USE_CLUSTER_MASTER_SECRET").lower() in {"1", "true", "yes"}:
+		errors.append("DB_USE_CLUSTER_MASTER_SECRET cannot be enabled")
+	if _value("DB_MIGRATION_SECRET_NAME"):
+		errors.append("DB_MIGRATION_SECRET_NAME belongs only in the separate migration environment")
+	try:
+		if any(network.prefixlen == 0 for network in trusted_proxy_networks()):
+			errors.append("TRUSTED_PROXY_CIDRS must not trust every address")
+	except ValueError:
+		errors.append("TRUSTED_PROXY_CIDRS must contain valid IP networks")
+	for name, maximum in (
+		("AUTH_SESSION_HOURS", 24),
+		("LOGIN_IP_RATE_LIMIT_ATTEMPTS", 10000),
+		("LOGIN_RATE_LIMIT_ATTEMPTS", 1000),
+		("LOGIN_RATE_LIMIT_WINDOW_SECONDS", 86400),
+		("REAUTH_RATE_LIMIT_ATTEMPTS", 1000),
+		("REAUTH_RATE_LIMIT_WINDOW_SECONDS", 86400),
+		("MAX_REQUEST_BYTES", 64 * 1024 * 1024),
+		("MAX_DOCUMENT_BYTES", 32 * 1024 * 1024),
+		("MAX_DOCUMENTS_PER_TRANSACTION", 10000),
+		("MAX_TRANSACTION_DOCUMENT_BYTES", 10 * 1024 * 1024 * 1024),
+		("MAX_DOCUMENT_STORAGE_BYTES", 1024 * 1024 * 1024 * 1024),
+		("MAX_DOCUMENT_UPLOADS_PER_WINDOW", 10000),
+		("DOCUMENT_UPLOAD_WINDOW_SECONDS", 86400),
+	):
+		if _value(name):
+			try:
+				value = int(_value(name))
+				if not 1 <= value <= maximum:
+					raise ValueError()
+			except ValueError:
+				errors.append(f"{name} must be an integer between 1 and {maximum}")
+	for name, maximum in (("QB_HTTP_CONNECT_TIMEOUT_SECONDS", 30), ("QB_HTTP_READ_TIMEOUT_SECONDS", 60)):
+		if _value(name):
+			try:
+				value = float(_value(name))
+				if not math.isfinite(value) or not 0 < value <= maximum:
+					raise ValueError()
+			except ValueError:
+				errors.append(f"{name} must be greater than zero and at most {maximum}")
 	required = (
 		"CORS_ORIGINS",
 		"DB_CLUSTER_ARN",
 		"DB_SECRET_NAME",
+		"DB_HOST", "DB_PORT", "DB_NAME", "DB_SCHEMA", "DB_RUNTIME_USER",
 		"DB_SSLMODE",
 		"DB_SSLROOTCERT",
 		"FRONTEND_URL",

@@ -1,6 +1,5 @@
 import database
-import auth_util
-from auth_util import consume_login_attempt, hash_secret
+from auth_util import hash_secret
 from conftest import csrf_headers, login
 from models import AccountAuditLog, AuthSession, Employee
 
@@ -204,19 +203,6 @@ def test_repeated_failures_lock_account_without_revealing_account_state(client, 
 		employee = session.query(Employee).filter_by(email="admin@idcenergy.co").one()
 		assert employee.failed_login_attempts == 5
 		assert employee.locked_until is not None
-
-
-def test_login_spray_limiter_has_a_bounded_key_cache(monkeypatch):
-	monkeypatch.setenv("LOGIN_RATE_LIMIT_ATTEMPTS", "5")
-	monkeypatch.setenv("LOGIN_RATE_LIMIT_MAX_KEYS", "2")
-	auth_util._LOGIN_ATTEMPTS.clear()
-	try:
-		assert consume_login_attempt("ip-a:user-a") is True
-		assert consume_login_attempt("ip-b:user-b") is True
-		assert consume_login_attempt("ip-c:user-c") is True
-		assert list(auth_util._LOGIN_ATTEMPTS) == ["ip-b:user-b", "ip-c:user-c"]
-	finally:
-		auth_util._LOGIN_ATTEMPTS.clear()
 
 
 def test_admin_reset_reenable_and_audit_lifecycle(client, app):

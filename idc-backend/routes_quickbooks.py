@@ -13,9 +13,9 @@ from decimal import Decimal
 from sqlalchemy import or_, select
 
 from auth_util import create_access_token, require_admin, verify_token
+from client_currency import quote_currency
 from database import db_session
 from models import (
-	ActivityLog,
 	AssociatedCost,
 	Employee,
 	QuickBooksOAuthState,
@@ -36,6 +36,16 @@ bp = Blueprint('quickbooks', __name__, url_prefix='/quickbooks')
 logger = logging.getLogger(__name__)
 QB_OAUTH_STATE_PURPOSE = "quickbooks_oauth"
 QB_OAUTH_STATE_TTL_SECONDS = 10 * 60
+
+
+@bp.before_request
+def require_quickbooks_enabled():
+	# Even the status endpoint can refresh a token.
+	if request.method != "OPTIONS" and os.getenv("QB_OPERATIONS_ENABLED", "").strip().lower() != "true":
+		return jsonify(
+			error="quickbooks_paused",
+			details="QuickBooks is temporarily paused. Saved prices and reports are still available.",
+		), 503
 
 
 def _utcnow() -> datetime:
@@ -144,6 +154,30 @@ def _build_customer_notes(transaction: Transaction, custom_notes: str) -> str:
 	return " | ".join(notes_parts)
 
 
+def _invoice_currency_error(transaction: Transaction) -> dict | None:
+	if quote_currency(transaction.client_quote_currency) == "USD":
+		return None
+	message = "QuickBooks invoice creation supports USD transactions only."
+	if transaction.client_po_amount is not None:
+		message += " The client PO currency is unconfirmed."
+	# No line items, totals or preview hash until the currency is resolved.
+	return {"error": "unsupported_invoice_currency", "can_create": False, "errors": [message]}
+
+
+def _requires_reconciliation(session, transaction: Transaction) -> bool:
+	if transaction.quickbooks_invoice_status in {"pending", "unknown"}:
+		return True
+	# Legacy rows and interrupted commits may lack the matching transaction status.
+	attempt = session.scalar(select(QuickBooksInvoiceAttempt).where(
+		QuickBooksInvoiceAttempt.transaction_id == transaction.id
+	))
+	if attempt is None:
+		return False
+	if attempt.status == "succeeded":
+		return not transaction.quickbooks_invoice_id
+	return attempt.requires_retention
+
+
 def _build_invoice_plan(
 	session,
 	transaction: Transaction,
@@ -155,7 +189,11 @@ def _build_invoice_plan(
 	Build the exact customer-facing invoice payload and internal margin context.
 	Supplier quotes and normal associated costs stay internal unless explicitly selected.
 	"""
+	if error := _invoice_currency_error(transaction):
+		return error
 	errors = []
+	if _requires_reconciliation(session, transaction):
+		errors.append("An earlier invoice request requires reconciliation. Do not submit another invoice.")
 	warnings = []
 	line_items = []
 	billable_cost_ids = billable_cost_ids or []
@@ -163,11 +201,7 @@ def _build_invoice_plan(
 
 	client_billable_amount = _to_decimal(transaction.client_po_amount)
 	client_billable_source = "client_po_amount"
-	invoice_currency = (transaction.client_quote_currency or "USD").strip().upper()
-	if invoice_currency != "USD":
-		errors.append(
-			"QuickBooks invoice creation supports USD transactions only in v1."
-		)
+	invoice_currency = "USD"
 	if client_billable_amount <= 0 and transaction.client_quote_amount is not None:
 		client_billable_amount = _to_decimal(transaction.client_quote_amount)
 		client_billable_source = "client_quote_amount"
@@ -201,14 +235,16 @@ def _build_invoice_plan(
 		else:
 			supplier = session.get(Supplier, quote.supplier_id)
 			selected_supplier_quote_total = _to_decimal(quote.amount)
-			quote_currency = (quote.currency or "USD").strip().upper()
-			selected_supplier_quote_comparable = quote_currency == invoice_currency
+			supplier_currency = quote_currency(quote.currency) if quote.currency else None
+			if supplier_currency == "UNCONFIRMED":
+				supplier_currency = None
+			selected_supplier_quote_comparable = supplier_currency == invoice_currency
 			selected_supplier_quote = {
 				"id": quote.id,
 				"supplier_id": quote.supplier_id,
 				"supplier_name": supplier.name if supplier else None,
 				"amount": _decimal_to_float(selected_supplier_quote_total),
-				"currency": quote_currency,
+				"currency": supplier_currency,
 				"lead_time_days": quote.lead_time_days,
 			}
 
@@ -246,28 +282,37 @@ def _build_invoice_plan(
 		})
 
 	internal_associated_costs_total = sum((_to_decimal(cost.amount) for cost in associated_costs), Decimal("0"))
-	internal_supplier_po_amount = _to_decimal(transaction.supplier_po_amount)
+	internal_supplier_po_amount = (
+		_to_decimal(transaction.supplier_po_amount) if transaction.supplier_po_amount is not None else None
+	)
 	internal_supplier_cost_basis = (
 		selected_supplier_quote_total
 		if selected_supplier_quote and selected_supplier_quote_comparable
 		else internal_supplier_po_amount
 	)
 	invoice_total = sum((_to_decimal(item["amount"]) for item in line_items), Decimal("0"))
-	estimated_margin = invoice_total - internal_supplier_cost_basis - internal_associated_costs_total
-	already_invoiced = bool(transaction.quickbooks_invoice_id)
+	estimated_margin = (
+		invoice_total - internal_supplier_cost_basis - internal_associated_costs_total
+		if internal_supplier_cost_basis is not None else None
+	)
+	already_invoiced = transaction.has_recorded_invoice
 
 	if associated_costs and not billable_cost_ids:
 		warnings.append("Associated costs are internal by default. Select only the costs that should be billed to the client.")
 	if selected_supplier_quote:
 		warnings.append("Selected supplier quote is used for internal margin context only and will not appear on the customer invoice.")
 		if not selected_supplier_quote_comparable:
-			warnings.append(
-				f"The selected supplier quote is {selected_supplier_quote['currency']}, so the USD supplier PO amount is used for estimated margin instead."
-			)
+			currency_label = selected_supplier_quote["currency"] or "unconfirmed"
+			message = f"The selected supplier quote currency is {currency_label}."
+			if internal_supplier_po_amount is not None:
+				message += " The USD supplier PO amount is used for estimated margin instead."
+			warnings.append(message)
+	if internal_supplier_cost_basis is None:
+		warnings.append("Estimated margin is unavailable without a USD supplier quote or supplier PO amount.")
 	if transaction.supplier_po_number:
 		warnings.append("Supplier PO details are kept off the customer-facing QuickBooks memo.")
 	if already_invoiced:
-		warnings.append(f"This transaction already has QuickBooks Invoice #{transaction.quickbooks_invoice_number}.")
+		warnings.append("This transaction already has a QuickBooks invoice.")
 
 	customer_notes = _build_customer_notes(transaction, custom_notes)
 	if len(customer_notes) > 1000:
@@ -281,10 +326,10 @@ def _build_invoice_plan(
 		"billable_costs_total": _decimal_to_float(billable_costs_total),
 		"invoice_total": _decimal_to_float(invoice_total),
 		"internal_supplier_quote_total": _decimal_to_float(selected_supplier_quote_total),
-		"internal_supplier_po_amount": _decimal_to_float(internal_supplier_po_amount),
-		"internal_supplier_cost_basis": _decimal_to_float(internal_supplier_cost_basis),
+		"internal_supplier_po_amount": _decimal_to_float(internal_supplier_po_amount) if internal_supplier_po_amount is not None else None,
+		"internal_supplier_cost_basis": _decimal_to_float(internal_supplier_cost_basis) if internal_supplier_cost_basis is not None else None,
 		"internal_associated_costs_total": _decimal_to_float(internal_associated_costs_total),
-		"estimated_margin": _decimal_to_float(estimated_margin),
+		"estimated_margin": _decimal_to_float(estimated_margin) if estimated_margin is not None else None,
 	}
 
 	preview_basis = {
@@ -437,6 +482,12 @@ def create_invoice(current_user, transaction_id):
 		if not transaction:
 			return jsonify({"error": "transaction_not_found"}), 404
 
+		if error := _invoice_currency_error(transaction):
+			return jsonify(error), 400
+
+		if _requires_reconciliation(session, transaction):
+			return jsonify({"error": "invoice_outcome_unknown"}), 409
+
 		# Token refresh can commit a rotating refresh token, so it must happen
 		# before the transaction row enters the invoice critical section.
 		try:
@@ -468,6 +519,10 @@ def create_invoice(current_user, transaction_id):
 			billable_cost_ids=invoice_request.billable_cost_ids,
 			custom_notes=invoice_request.custom_notes,
 		)
+
+		# The quote currency may have changed while the client was being initialized.
+		if "error" in invoice_plan:
+			return jsonify(invoice_plan), 400
 
 		if invoice_plan["already_invoiced"]:
 			return jsonify({
@@ -507,22 +562,6 @@ def create_invoice(current_user, transaction_id):
 				created_by_employee_id=current_user['id'],
 				currency=invoice_plan["currency"],
 			)
-
-			if result["created"]:
-				try:
-					session.add(ActivityLog(
-						transaction_id=transaction_id,
-						action="invoice-created",
-						details=f"QB Invoice #{result['invoice_number']} created"
-					))
-					session.commit()
-				except Exception as exc:
-					session.rollback()
-					logger.error(
-						"QuickBooks invoice activity logging failed error_type=%s",
-						type(exc).__name__,
-						extra={"transaction_id": transaction_id},
-					)
 
 			invoice_plan["can_create"] = False
 			invoice_plan["already_invoiced"] = True
@@ -567,7 +606,7 @@ def create_invoice(current_user, transaction_id):
 				attempt_status or "not_recorded",
 				extra={"transaction_id": transaction_id},
 			)
-			if attempt_status == "unknown":
+			if attempt_status in {"pending", "unknown"}:
 				return jsonify({"error": "invoice_outcome_unknown"}), 502
 			if attempt_status == "failed":
 				return jsonify({"error": "invoice_creation_failed"}), 502
@@ -590,10 +629,11 @@ def preview_invoice(current_user, transaction_id):
 		if not transaction:
 			return jsonify({"error": "transaction_not_found"}), 404
 
-		return jsonify(_build_invoice_plan(
+		plan = _build_invoice_plan(
 			session=session,
 			transaction=transaction,
 			selected_quote_id=invoice_request.selected_quote_id,
 			billable_cost_ids=invoice_request.billable_cost_ids,
 			custom_notes=invoice_request.custom_notes,
-		))
+		)
+		return jsonify(plan), 400 if "error" in plan else 200

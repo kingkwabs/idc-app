@@ -1,7 +1,10 @@
 from datetime import date
+from decimal import Decimal
 
 from flask import Blueprint, g, request, jsonify
 from sqlalchemy import select, delete, func, case, extract
+from sqlalchemy.orm import load_only
+from client_currency import client_value_is_usd, quote_currency, usd_value_metrics
 from database import db_session
 from models import (
 	ActivityLog,
@@ -16,14 +19,37 @@ from models import (
 )
 from schemas import TransactionCreate, TransactionOut, TransactionUpdate
 from auth_util import require_admin
-from workflow import TERMINAL_TRANSACTION_STATUSES
+from activity_service import record_transaction_event
+from transaction_report import build_transaction_report
+from workflow import TERMINAL_TRANSACTION_STATUSES, shipment_locked
 
 bp = Blueprint('transactions', __name__, url_prefix='/api/transactions')
 MAX_PAGE_SIZE = 100
 
 
 def _transaction_payload(transaction: Transaction) -> dict:
-	return TransactionOut.model_validate(transaction).model_dump(mode="json")
+	return {**TransactionOut.model_validate(transaction).model_dump(mode="json"),
+		"shipment_locked": shipment_locked(transaction.status)}
+
+
+def _deletion_protected(session, transaction: Transaction, *, lock: bool = False) -> bool:
+	"""Detail responses are advisory. DELETE rechecks under the transaction row lock."""
+	if transaction.has_recorded_invoice or transaction.quickbooks_invoice_status in {"pending", "unknown"}:
+		return True
+	query = select(QuickBooksInvoiceAttempt).where(
+		QuickBooksInvoiceAttempt.transaction_id == transaction.id
+	).options(load_only(
+		QuickBooksInvoiceAttempt.status, QuickBooksInvoiceAttempt.invoice_id,
+		QuickBooksInvoiceAttempt.invoice_number, QuickBooksInvoiceAttempt.completed_at,
+	))
+	if lock:
+		query = query.with_for_update()
+	attempt = session.execute(query).scalar_one_or_none()
+	return attempt is not None and attempt.requires_retention
+
+
+def _detail_payload(session, transaction: Transaction) -> dict:
+	return {**_transaction_payload(transaction), "deletion_protected": _deletion_protected(session, transaction)}
 
 
 @bp.post('')
@@ -43,7 +69,8 @@ def create_transaction():
 		)
 		session.add(trx)
 		session.flush()  # assign id
-		return jsonify(_transaction_payload(trx)), 201
+		record_transaction_event(session, trx.id, "transaction-created")
+		return jsonify(_detail_payload(session, trx)), 201
 
 
 @bp.get('')
@@ -92,7 +119,7 @@ def list_transactions():
 		amount = func.coalesce(Transaction.client_po_amount, Transaction.client_quote_amount, 0)
 		sort_column = {
 			"date": Transaction.date_received,
-			"amount": amount,
+			"amount": case((client_value_is_usd(), amount)),
 			"client": func.lower(Client.name),
 		}[sort_key]
 		ordered = sort_column.asc().nullslast() if direction == "asc" else sort_column.desc().nullslast()
@@ -143,16 +170,16 @@ def get_transaction_years():
 def get_transactions_summary():
 	status_text = func.coalesce(func.lower(Transaction.status), "")
 	inactive_status = status_text.in_(TERMINAL_TRANSACTION_STATUSES)
-	revenue_amount = func.coalesce(Transaction.client_po_amount, Transaction.client_quote_amount, 0)
 	with db_session() as session:
 		stmt = select(
 			func.coalesce(func.sum(case((inactive_status, 0), else_=1)), 0).label("active_count"),
-			func.coalesce(func.sum(revenue_amount), 0).label("total_revenue"),
+			*usd_value_metrics(),
 		)
 		row = session.execute(stmt).one()
 		return jsonify({
 			"active_count": int(row.active_count or 0),
 			"total_revenue": float(row.total_revenue or 0),
+			"excluded_currency_count": int(row.excluded_currency_count),
 		})
 
 
@@ -162,7 +189,16 @@ def get_transaction(trx_id: int):
 		obj = session.get(Transaction, trx_id)
 		if obj is None:
 			return jsonify({"error": "Not found"}), 404
-		return jsonify(_transaction_payload(obj))
+		return jsonify(_detail_payload(session, obj))
+
+
+@bp.get('/<int:trx_id>/report')
+def get_transaction_report(trx_id: int):
+	with db_session() as session:
+		report = build_transaction_report(session, trx_id)
+	if report is None:
+		return jsonify({"error": "Not found"}), 404
+	return jsonify(report)
 
 
 @bp.patch('/<int:trx_id>')
@@ -170,11 +206,23 @@ def update_transaction(trx_id: int):
 	payload = request.get_json() or {}
 	data = TransactionUpdate(**payload)
 	with db_session() as session:
-		obj = session.get(Transaction, trx_id)
+		obj = session.get(Transaction, trx_id, with_for_update=True)
 		if obj is None:
 			return jsonify({"error": "Not found"}), 404
 		old_status = obj.status
 		updates = data.model_dump(exclude_unset=True, exclude={"status_reason"})
+		# An older editor can submit both POs while changing only the supplier amount.
+		# Never relabel a stored PO by changing its quote currency.
+		current = quote_currency(obj.client_quote_currency)
+		proposed = quote_currency(updates.get("client_quote_currency", obj.client_quote_currency))
+		amount = updates.get("client_po_amount", obj.client_po_amount)
+		if amount is not None:
+			amount = Decimal(str(amount))
+		if (
+			(obj.client_po_amount is not None and current != proposed)
+			or (proposed != "USD" and amount != obj.client_po_amount)
+		):
+			return jsonify({"error": "client_po_currency_unconfirmed"}), 409
 		for field, value in updates.items():
 			setattr(obj, field, value)
 		if "status" in updates and updates["status"] != old_status:
@@ -183,12 +231,11 @@ def update_transaction(trx_id: int):
 			details = f"{old_status or 'unset'} -> {updates['status']}; {reason}"
 			if current_user.get("name"):
 				details += f"; by {current_user['name']}"
-			session.add(ActivityLog(
-				transaction_id=trx_id,
-				action="status-updated",
-				details=details,
-			))
-		return jsonify(_transaction_payload(obj))
+			record_transaction_event(session, trx_id, "status-updated", details)
+		changed_fields = sorted(set(updates).difference({"status"}))
+		if changed_fields:
+			record_transaction_event(session, trx_id, "transaction-updated", ", ".join(changed_fields))
+		return jsonify(_detail_payload(session, obj))
 
 
 @bp.delete('/<int:trx_id>')
@@ -200,21 +247,7 @@ def delete_transaction(current_user, trx_id: int):
 		).scalar_one_or_none()
 		if obj is None:
 			return jsonify({"error": "Not found"}), 404
-		invoice_attempt = session.execute(
-			select(QuickBooksInvoiceAttempt)
-			.where(QuickBooksInvoiceAttempt.transaction_id == trx_id)
-			.with_for_update()
-		).scalar_one_or_none()
-		protected_attempt = invoice_attempt is not None and (
-			invoice_attempt.invoice_id is not None
-			or invoice_attempt.status in {"pending", "succeeded", "unknown"}
-		)
-		if (
-			obj.quickbooks_invoice_id
-			or obj.invoiced_at
-			or obj.quickbooks_invoice_status in {"pending", "succeeded", "unknown"}
-			or protected_attempt
-		):
+		if _deletion_protected(session, obj, lock=True):
 			return jsonify({
 				"error": "transaction_has_quickbooks_invoice_history",
 				"details": "Transactions with pending or recorded QuickBooks invoice history must be retained for reconciliation and audit. Cancel the workflow instead.",

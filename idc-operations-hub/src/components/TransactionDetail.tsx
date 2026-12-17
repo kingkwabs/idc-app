@@ -21,6 +21,7 @@ import { FinancialsTab } from "./FinancialsTab";
 import { ShipmentTab } from "./ShipmentTab";
 import { DocumentsTab } from "./DocumentsTab";
 import { ActivityLog } from "./ActivityLog";
+import { TransactionReportActions } from "../reports/TransactionReportActions";
 import {
   deleteTransaction,
   fetchClients,
@@ -29,10 +30,10 @@ import {
   updateTransaction,
   upsertShipment,
 } from "../lib/api";
-import type { TransactionOut } from "../lib/api";
+import type { ShipmentDetails, TransactionOut } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatCalendarDate } from "../lib/dateTime";
-import { getWorkflowStepIndex, getWorkflowStatusLabel, WORKFLOW_STEPS } from "../lib/workflowStatus";
+import { getWorkflowStatusLabel, WORKFLOW_STEPS } from "../lib/workflowStatus";
 
 interface TransactionDetailProps {
   onBack: () => void;
@@ -47,10 +48,6 @@ const WORKSPACE_TABS = [
   { id: "shipment", label: "Shipment" },
   { id: "financials", label: "Financials" },
 ];
-
-const SHIPPING_STEP_INDEX = WORKFLOW_STEPS.findIndex(
-  (step) => step.id === "shipment-clearance-delivery",
-);
 
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
@@ -69,7 +66,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [currentProgressStep, setCurrentProgressStep] = useState(0);
+  const [activityRevision, setActivityRevision] = useState(0);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("documents");
   const [clientName, setClientName] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
@@ -79,11 +76,6 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
     label: string;
   } | null>(null);
   const [referenceValue, setReferenceValue] = useState("");
-
-  const applyTransaction = useCallback((data: TransactionOut) => {
-    setTransaction(data);
-    setCurrentProgressStep(getWorkflowStepIndex(data.status));
-  }, []);
 
   useEffect(() => {
     if (!hasValidTransactionId) {
@@ -112,7 +104,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
         return;
       }
 
-      applyTransaction(transactionResult.value);
+      setTransaction(transactionResult.value);
       if (clientResult.status === "fulfilled") {
         const client = clientResult.value.items.find(
           (item) => item.id === transactionResult.value.client_id,
@@ -125,50 +117,43 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
     return () => {
       cancelled = true;
     };
-  }, [applyTransaction, hasValidTransactionId, loadRequestKey, transactionId]);
+  }, [hasValidTransactionId, loadRequestKey, transactionId]);
 
   const reload = useCallback(async () => {
     if (!hasValidTransactionId) throw new Error("Invalid transaction ID.");
     const data = await fetchTransaction(transactionId);
-    applyTransaction(data);
-  }, [applyTransaction, hasValidTransactionId, transactionId]);
+    setTransaction((current) => current?.id === transactionId ? data : current);
+    setActivityRevision((revision) => revision + 1);
+  }, [hasValidTransactionId, transactionId]);
 
   const handleTrackerAdvance = async (nextIndex: number) => {
     if (!hasValidTransactionId) throw new Error("Invalid transaction ID.");
     const nextStatus = WORKFLOW_STEPS[nextIndex];
     if (!nextStatus) throw new Error("Invalid workflow stage.");
 
-    const updated = await updateTransaction(transactionId, {
-      status: nextStatus.id,
-      status_reason: `Advanced through the workflow tracker to ${nextStatus.label}.`,
-    });
-    applyTransaction(updated);
+    if (pendingAction) throw new Error("Wait for the current change to finish.");
+    setPendingAction("workflow");
+    try {
+      const updated = await updateTransaction(transactionId, {
+        status: nextStatus.id,
+        status_reason: `Advanced through the workflow tracker to ${nextStatus.label}.`,
+      });
+      setTransaction((current) => current?.id === transactionId ? updated : current);
+      setActivityRevision((revision) => revision + 1);
+    } finally {
+      setPendingAction(null);
+    }
   };
 
-  const handleShipmentConfirmed = async (payload: {
-    leadTime?: string;
-    trackingNumber?: string;
-    shippedDate?: string;
-    etaDate?: string;
-  }) => {
-    if (!hasValidTransactionId || pendingAction) return;
+  const saveShipment = async (changes: Partial<ShipmentDetails>) => {
+    if (pendingAction) throw new Error("Wait for the current change to finish.");
     setPendingAction("shipment");
     setActionError(null);
-
     try {
-      const result = await upsertShipment(transactionId, {
-        lead_time_days: payload.leadTime ? Number(payload.leadTime) : undefined,
-        tracking_number: payload.trackingNumber,
-        shipped_date: payload.shippedDate,
-        eta_date: payload.etaDate,
-      });
-      const nextStatus = result.status || transaction?.status || "shipment-clearance-delivery";
-      setTransaction((current) => current ? { ...current, status: nextStatus } : current);
-      setCurrentProgressStep(getWorkflowStepIndex(nextStatus));
-    } catch (error) {
-      const message = getErrorMessage(error, "Shipment details could not be saved.");
-      setActionError(message);
-      toast.error("Shipment not confirmed", { description: message });
+      const { status, shipment } = await upsertShipment(transactionId, changes);
+      setTransaction((current) => current?.id === transactionId ? { ...current, status } : current);
+      setActivityRevision((revision) => revision + 1);
+      return shipment;
     } finally {
       setPendingAction(null);
     }
@@ -214,7 +199,8 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
         [field]: normalizedValue,
       };
       await updateRefs(transactionId, payload);
-      setTransaction((current) => current ? { ...current, [field]: normalizedValue || null } : current);
+      setTransaction((current) => current?.id === transactionId ? { ...current, [field]: normalizedValue || null } : current);
+      setActivityRevision((revision) => revision + 1);
       setReferenceEditor(null);
       toast.success(`${label} updated`);
     } catch (error) {
@@ -246,7 +232,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
     }
   };
 
-  if (loading) {
+  if (loading || (transaction && transaction.id !== transactionId)) {
     return (
       <div aria-busy="true" aria-label="Loading transaction" className="space-y-6">
         <Button type="button" variant="ghost" onClick={onBack}>
@@ -304,15 +290,15 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
     );
   }
 
-  const isShipmentConfirmed =
-    SHIPPING_STEP_INDEX !== -1 && currentProgressStep >= SHIPPING_STEP_INDEX;
   const isInvoiceCreated = Boolean(
     transaction.quickbooks_invoice_id || transaction.quickbooks_invoice_status === "succeeded",
   );
-  const hasProtectedQuickBooksHistory = Boolean(
+  // Older API responses do not account for all saved invoice attempts.
+  const canDelete = user?.role === "admin" && transaction.deletion_protected === false && !(
     transaction.quickbooks_invoice_id ||
+    transaction.quickbooks_invoice_number ||
     transaction.invoiced_at ||
-    ["pending", "succeeded", "unknown"].includes(transaction.quickbooks_invoice_status || ""),
+    ["pending", "succeeded", "unknown"].includes(transaction.quickbooks_invoice_status || "")
   );
   const referenceRows: Array<{ field: ReferenceField; label: string; value?: string | null }> = [
     { field: "rfq_number", label: "RFQ number", value: transaction.rfq_number },
@@ -345,6 +331,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
             transactionId={transactionId}
             canManageQuickBooks={user?.role === "admin"}
             clientPoAmount={transaction.client_po_amount ?? null}
+            clientQuoteCurrency={transaction.client_quote_currency}
             clientQuoteAmount={transaction.client_quote_amount ?? null}
             supplierPoAmount={transaction.supplier_po_amount ?? null}
             onAmountsSaved={reload}
@@ -354,38 +341,29 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
     }
 
     if (activeTab === "shipment") {
-      if (isShipmentConfirmed) {
-        return (
-          <div className="rounded-md border border-[var(--color-success)] bg-[var(--color-success-soft)] p-5 text-[var(--color-success)]">
-            <div className="flex items-start gap-3">
-              <CheckCircle2 aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-              <div>
-                <p className="font-semibold">Shipment confirmed</p>
-                <p className="mt-1 text-sm leading-5">
-                  Shipment details are recorded and the workflow has reached Shipment &amp; Delivery.
-                </p>
-              </div>
-            </div>
-          </div>
-        );
-      }
-
       return (
-        <div aria-busy={pendingAction === "shipment"} className="space-y-3">
-          {pendingAction === "shipment" ? (
-            <div className="flex items-center gap-2 rounded-md border border-[var(--color-warning)] bg-[var(--color-warning-soft)] p-3 text-sm font-medium text-[var(--color-warning-foreground)]">
-              <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
-              Saving shipment details and updating workflow status...
-            </div>
-          ) : null}
-          <div className={pendingAction === "shipment" ? "pointer-events-none opacity-60" : undefined}>
-            <ShipmentTab onShipmentConfirmed={handleShipmentConfirmed} />
-          </div>
-        </div>
+        <ShipmentTab
+          transactionId={transactionId}
+          status={transaction.status}
+          locked={transaction.shipment_locked}
+          disabled={pendingAction !== null}
+          onSave={saveShipment}
+        />
       );
     }
 
-    return <DocumentsTab transactionId={transactionId} />;
+    return (
+      <DocumentsTab
+        key={transactionId}
+        transactionId={transactionId}
+        onDocumentsChanged={(category, poNumber) => {
+          setActivityRevision((revision) => revision + 1);
+          if (!poNumber || (category !== "client-po" && category !== "supplier-po")) return;
+          const field = category === "client-po" ? "client_po_number" : "supplier_po_number";
+          setTransaction((current) => current?.id === transactionId ? { ...current, [field]: poNumber } : current);
+        }}
+      />
+    );
   };
 
   return (
@@ -401,7 +379,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
             <p className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
               Transaction <span data-numeric="true">#{transaction.id}</span>
             </p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-3xl">
+            <h1 className="mt-1 break-words text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-3xl">
               {transaction.item_description || "Untitled transaction"}
             </h1>
             <p className="mt-2 text-sm text-muted-foreground">
@@ -409,7 +387,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
             </p>
           </div>
 
-          {user?.role === "admin" && !hasProtectedQuickBooksHistory ? (
+          {canDelete ? (
             <Button
               type="button"
               variant="destructive"
@@ -442,13 +420,16 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
       ) : null}
 
       <section aria-labelledby="transaction-summary-title" className="rounded-lg border border-border bg-card p-4 shadow-[var(--shadow-card)] sm:p-5">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <h2 id="transaction-summary-title" className="text-base font-semibold text-foreground">
-            Transaction summary
-          </h2>
-          <span className="inline-flex w-fit items-center rounded-full border border-[var(--color-accent-border)] bg-accent px-2.5 py-1 text-xs font-semibold text-accent-foreground">
-            {getWorkflowStatusLabel(transaction.status)}
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="transaction-summary-title" className="text-base font-semibold text-foreground">
+              Transaction summary
+            </h2>
+            <span className="inline-flex w-fit items-center rounded-full border border-[var(--color-accent-border)] bg-accent px-2.5 py-1 text-xs font-semibold text-accent-foreground">
+              {getWorkflowStatusLabel(transaction.status)}
+            </span>
+          </div>
+          <TransactionReportActions key={transaction.id} transactionId={transaction.id} disabled={pendingAction !== null} />
         </div>
 
         <dl className="mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-2 xl:grid-cols-4">
@@ -496,7 +477,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
 
           <div className="sm:col-span-2 xl:col-span-3">
             <dt className="text-xs font-medium uppercase tracking-[0.06em] text-muted-foreground">Description</dt>
-            <dd className="mt-1 text-sm leading-5 text-foreground">
+            <dd className="mt-1 break-words text-sm leading-5 text-foreground">
               {transaction.item_description || "No description recorded."}
             </dd>
           </div>
@@ -504,8 +485,8 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
       </section>
 
       <ProgressTracker
-        currentStepIndex={currentProgressStep}
-        isShipmentConfirmed={isShipmentConfirmed}
+        status={transaction.status}
+        disabled={pendingAction !== null}
         onStepAdvance={handleTrackerAdvance}
       />
 
@@ -524,7 +505,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
               tabs={WORKSPACE_TABS}
               activeTab={activeTab}
               onTabChange={(tabId) => setActiveTab(tabId as WorkspaceTab)}
-              completedTabs={{ shipment: isShipmentConfirmed, financials: isInvoiceCreated }}
+              completedTabs={{ financials: isInvoiceCreated }}
               ariaLabel="Transaction workspace sections"
             />
           </div>
@@ -539,7 +520,7 @@ export function TransactionDetail({ onBack, backLabel }: TransactionDetailProps)
         </section>
 
         <aside aria-label="Transaction activity">
-          <ActivityLog transactionId={transactionId} />
+          <ActivityLog key={activityRevision} transactionId={transactionId} />
         </aside>
       </div>
 

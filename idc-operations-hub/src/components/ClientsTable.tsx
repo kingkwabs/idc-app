@@ -17,6 +17,7 @@ type Row = {
   activeTransactions: number;
   completedTransactions: number;
   totalRevenue: number;
+  excluded: number;
 };
 
 interface ClientsTableProps {
@@ -37,6 +38,7 @@ export function ClientsTable({ clients, loading, error }: ClientsTableProps) {
       activeTransactions: client.active_transactions,
       completedTransactions: client.completed_transactions,
       totalRevenue: client.total_revenue,
+      excluded: client.excluded_currency_count,
     })),
     [clients],
   );
@@ -105,7 +107,10 @@ export function ClientsTable({ clients, loading, error }: ClientsTableProps) {
                   <Badge variant="secondary" data-numeric="true">{client.activeTransactions}</Badge>
                 </TableCell>
                 <TableCell className="text-right text-muted-foreground" data-numeric="true">{client.completedTransactions}</TableCell>
-                <TableCell className="text-right font-medium" data-numeric="true">{currencyFormatter.format(client.totalRevenue)}</TableCell>
+                <TableCell className="text-right font-medium" data-numeric="true">
+                  {currencyFormatter.format(client.totalRevenue)}
+                  {client.excluded ? <span className="block text-xs text-muted-foreground">USD subtotal · {client.excluded} excluded for currency</span> : null}
+                </TableCell>
               </TableRow>
             ))
           )}

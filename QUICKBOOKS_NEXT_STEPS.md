@@ -27,7 +27,7 @@ Use sandbox credentials and a disposable company first. Register the callback UR
 
 ## 3. Upgrade and verify the database
 
-Run the normal deployment schema upgrade and confirm the token singleton, OAuth state, customer mapping, and invoice attempt constraints exist. Confirm the three new transaction synchronization columns are present. If more than one legacy token row exists, the upgrade intentionally stops for manual reconciliation.
+Follow the [isolated cutover](DEPLOY.md#database-role-and-migration-cutover). The security-only upgrade assumes the QuickBooks schema already exists. Before cutover confirm the token singleton, OAuth state, customer mapping, and invoice attempt constraints exist. Confirm the three new transaction synchronization columns are present. If more than one legacy token row exists, stop for manual reconciliation. The scoped command does not inspect or change token rows.
 
 If `quickbooks_tokens` already contains plaintext, back up the database and encryption key before the first request. With the key configured, the first credential read migrates all legacy fields under a token-row lock. Check for `qb:v1:` envelopes without printing or exporting their values.
 
@@ -39,7 +39,7 @@ uv run --isolated --with-requirements requirements.txt pytest -q tests/test_qb_t
 uv run --isolated --with-requirements requirements-runtime.txt python -m py_compile quickbooks_service.py routes_quickbooks.py qb_token_crypto.py
 ```
 
-These tests are fully mocked and block HTTP. The optional `test_quickbooks.py` smoke tool is sandbox-only, requires `QB_ALLOW_SANDBOX_SMOKE=true`, and must never run against production.
+These tests are fully mocked and block HTTP. Review [sandbox targets and effects](QUICKBOOKS_SETUP.md#testing-policy) separately before running the optional helper.
 
 ## 5. Validate OAuth in sandbox
 
@@ -63,7 +63,7 @@ These tests are fully mocked and block HTTP. The optional `test_quickbooks.py` s
 9. Confirm the local attempt is `succeeded` and the transaction synchronization fields are populated.
 10. Repeat the create action and confirm no second invoice is created.
 
-Exercise a mocked timeout or controlled sandbox failure before production. An uncertain invoice result must remain `unknown` and retry with the same request ID and unchanged payload.
+Exercise a mocked timeout or controlled sandbox failure before production. A pending or unknown result must block every resubmission until separately reviewed reconciliation. Confirm customer and company settings, returned USD currency, tax and exact invoice total against the saved approval. Reconcile legacy failures before enabling invoicing.
 
 ## 7. Validate disconnect
 

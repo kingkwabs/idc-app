@@ -5,7 +5,6 @@ import time
 from flask import Flask, g, jsonify, request
 from flask_cors import CORS
 from pydantic import ValidationError
-from sqlalchemy import text
 
 try:
 	from dotenv import load_dotenv
@@ -16,8 +15,9 @@ if load_dotenv is not None:
 	load_dotenv()
 
 from auth_util import require_auth_or_401
-from database import db_session, get_engine
+from database import get_engine
 from models import Base
+from readiness import database_ready
 from routes_auth import bp as auth_bp
 from routes_clients import bp as clients_bp
 from routes_quickbooks import bp as quickbooks_bp
@@ -103,7 +103,7 @@ def create_app(initialize_database: bool | None = None) -> Flask:
 		response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
 		if _is_production():
 			response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-		if request.path.startswith(("/api", "/auth", "/quickbooks")):
+		if request.path.startswith(("/api", "/auth", "/quickbooks", "/health")):
 			response.headers["Cache-Control"] = "no-store"
 		return response
 
@@ -127,13 +127,9 @@ def create_app(initialize_database: bool | None = None) -> Flask:
 
 	@app.get("/health")
 	def readiness():
-		try:
-			with db_session() as session:
-				session.execute(text("SELECT 1"))
+		if database_ready():
 			return jsonify({"status": "ok", "database": "connected"})
-		except Exception:
-			app.logger.exception("Database readiness check failed")
-			return jsonify({"status": "degraded", "database": "unavailable"}), 503
+		return jsonify({"status": "degraded", "database": "unavailable"}), 503
 
 	if initialize_database is None:
 		initialize_database = (

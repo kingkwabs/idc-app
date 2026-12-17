@@ -12,8 +12,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { trackTransactionWrite } from "../lib/transactionWrites";
 import {
-  addActivity,
   addTransactionSupplier,
   createAssociatedCost,
   createAndLinkTransactionSupplier,
@@ -37,6 +37,7 @@ import type {
   SupplierOut,
   SupplierQuoteOut,
 } from "../lib/api";
+import { clientCurrencies, formatAmountWithCurrency, formatSupplierQuote } from "../lib/clientCurrency";
 import { CreateSupplierModal } from "./CreateSupplierModal";
 import {
   AlertDialog,
@@ -85,6 +86,7 @@ interface FinancialsTabProps {
   canManageQuickBooks?: boolean;
   clientPoAmount?: number | null;
   clientQuoteAmount?: number | null;
+  clientQuoteCurrency?: string | null;
   supplierPoAmount?: number | null;
   onAmountsSaved?: () => void | Promise<void>;
 }
@@ -174,17 +176,9 @@ function validateLeadTime(rawValue: string): { value?: number; error?: string } 
   return { value: parsed };
 }
 
-function formatMoney(amount: number, currency = "USD"): string {
-  if (!Number.isFinite(amount)) return "Not available";
-  const normalizedCurrency = currency.trim().toUpperCase() || "USD";
-  try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: normalizedCurrency,
-    }).format(amount);
-  } catch {
-    return `${normalizedCurrency} ${amount.toFixed(2)}`;
-  }
+function formatMoney(amount: number | null): string {
+  if (amount == null || !Number.isFinite(amount)) return "Not available";
+  return amount.toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
 function amountInputValue(value?: number | null): string {
@@ -246,6 +240,7 @@ export function FinancialsTab({
   canManageQuickBooks = false,
   clientPoAmount,
   clientQuoteAmount,
+  clientQuoteCurrency,
   supplierPoAmount,
   onAmountsSaved,
 }: FinancialsTabProps) {
@@ -273,7 +268,7 @@ export function FinancialsTab({
   }>({ description: "", amount: "", status: "due" });
   const [billableCostIds, setBillableCostIds] = useState<Set<number>>(() => new Set());
   const [customInvoiceNotes, setCustomInvoiceNotes] = useState("");
-  const [invoicePreview, setInvoicePreview] = useState<QuickBooksInvoicePreview | null>(null);
+  const [receivedPreview, setInvoicePreview] = useState<QuickBooksInvoicePreview | null>(null);
 
   const [reloadAttempt, setReloadAttempt] = useState(0);
   const [contextLoading, setContextLoading] = useState(true);
@@ -301,10 +296,11 @@ export function FinancialsTab({
   const [invoiceActionError, setInvoiceActionError] = useState<string | null>(null);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
 
-  const clientAmountValidation = useMemo(
-    () => validateStoredMoney(clientAmount, "Client PO amount", savedClientPoAmount),
-    [clientAmount, savedClientPoAmount],
-  );
+  const currency = clientCurrencies(clientQuoteCurrency);
+  const invoicePreview = currency.po && receivedPreview?.currency === currency.po ? receivedPreview : null;
+  const clientAmountValidation: MoneyValidation = currency.po
+    ? validateStoredMoney(clientAmount, "Client PO amount", savedClientPoAmount)
+    : { value: savedClientPoAmount };
   const supplierAmountValidation = useMemo(
     () => validateStoredMoney(supplierAmount, "Supplier PO amount", savedSupplierPoAmount),
     [savedSupplierPoAmount, supplierAmount],
@@ -463,25 +459,16 @@ export function FinancialsTab({
 
     setAmountSaving(true);
     try {
-      await updateTransaction(transactionId, {
-        client_po_amount: clientAmountValidation.value ?? undefined,
-        supplier_po_amount: supplierAmountValidation.value ?? undefined,
-      });
+      await trackTransactionWrite(transactionId, () => updateTransaction(transactionId, {
+        ...(clientAmountValidation.value !== savedClientPoAmount && { client_po_amount: clientAmountValidation.value }),
+        ...(supplierAmountValidation.value !== savedSupplierPoAmount && { supplier_po_amount: supplierAmountValidation.value }),
+      }));
 
       setSavedClientPoAmount(clientAmountValidation.value);
       setSavedSupplierPoAmount(supplierAmountValidation.value);
       invalidateInvoicePreview();
 
       const followUpWarnings: string[] = [];
-      try {
-        await addActivity(transactionId, {
-          action: "financials-updated",
-          details: `client:${clientAmountValidation.value ?? ""}, supplier:${supplierAmountValidation.value ?? ""}`,
-        });
-      } catch (error: unknown) {
-        followUpWarnings.push(getErrorMessage(error, "The activity log could not be updated."));
-      }
-
       try {
         await onAmountsSaved?.();
       } catch (error: unknown) {
@@ -519,7 +506,7 @@ export function FinancialsTab({
     setSupplierLinking(true);
     setSupplierActionError(null);
     try {
-      await addTransactionSupplier(transactionId, supplier.id);
+      await trackTransactionWrite(transactionId, () => addTransactionSupplier(transactionId, supplier.id));
       setLinkedSuppliers((current) => [...current, supplier].sort((left, right) => left.name.localeCompare(right.name)));
       setSupplierToAdd("");
       toast.success("Supplier linked", { description: `${supplier.name} is now available for quote entry.` });
@@ -533,7 +520,7 @@ export function FinancialsTab({
   };
 
   const handleCreateAndLinkSupplier = async (payload: SupplierCreate) => {
-    const supplier = await createAndLinkTransactionSupplier(transactionId, payload);
+    const supplier = await trackTransactionWrite(transactionId, () => createAndLinkTransactionSupplier(transactionId, payload));
     setAvailableSuppliers((current) =>
       [...current, supplier].sort((left, right) => left.name.localeCompare(right.name)),
     );
@@ -576,13 +563,13 @@ export function FinancialsTab({
 
     setQuoteCreating(true);
     try {
-      const result = await createSupplierQuote(transactionId, {
+      const result = await trackTransactionWrite(transactionId, () => createSupplierQuote(transactionId, {
         supplier_id: supplier.id,
         amount: amount.value,
         currency,
         lead_time_days: leadTime.value,
         notes: newQuote.notes.trim() || undefined,
-      });
+      }));
       const createdQuote: SupplierQuoteOut = {
         id: result.id,
         supplier_id: supplier.id,
@@ -625,11 +612,11 @@ export function FinancialsTab({
 
     setCostCreating(true);
     try {
-      const result = await createAssociatedCost(transactionId, {
+      const result = await trackTransactionWrite(transactionId, () => createAssociatedCost(transactionId, {
         description,
         amount: amount.value,
         status: newCost.status,
-      });
+      }));
       const createdCost: AssociatedCostOut = {
         id: result.id,
         description,
@@ -659,7 +646,7 @@ export function FinancialsTab({
     setPendingCostAction({ costId: cost.id, kind: "status" });
     setCostActionError(null);
     try {
-      await updateAssociatedCost(transactionId, cost.id, { status });
+      await trackTransactionWrite(transactionId, () => updateAssociatedCost(transactionId, cost.id, { status }));
       setCosts((current) => current.map((item) => (item.id === cost.id ? { ...item, status } : item)));
       toast.success("Cost status updated", { description: `${cost.description} is now ${status}.` });
     } catch (error: unknown) {
@@ -675,7 +662,7 @@ export function FinancialsTab({
     setPendingCostAction({ costId: cost.id, kind: "delete" });
     setCostActionError(null);
     try {
-      await deleteAssociatedCost(transactionId, cost.id);
+      await trackTransactionWrite(transactionId, () => deleteAssociatedCost(transactionId, cost.id));
       setCosts((current) => current.filter((item) => item.id !== cost.id));
       setBillableCostIds((current) => {
         const next = new Set(current);
@@ -716,6 +703,11 @@ export function FinancialsTab({
     setPreviewLoading(true);
     try {
       const preview = await previewQuickBooksInvoice(transactionId, invoicePayload);
+      if (preview.currency !== "USD") {
+        setInvoicePreview(null);
+        setInvoiceActionError("Quote currency changed. Reload the transaction to review it.");
+        return;
+      }
       setInvoicePreview(preview);
 
       if (preview.already_invoiced) {
@@ -733,7 +725,7 @@ export function FinancialsTab({
       }
     } catch (error: unknown) {
       const payload = getApiErrorPayload(error);
-      if (payload?.invoice_preview) setInvoicePreview(payload.invoice_preview);
+      setInvoicePreview(payload?.invoice_preview ?? null);
       const message = getErrorMessage(error, "The invoice preview could not be built. Check the QuickBooks connection.");
       setInvoiceActionError(message);
       toast.error("Failed to preview invoice", { description: message });
@@ -752,10 +744,10 @@ export function FinancialsTab({
     setInvoiceCreating(true);
     setInvoiceActionError(null);
     try {
-      const result = await createQuickBooksInvoice(transactionId, {
+      const result = await trackTransactionWrite(transactionId, () => createQuickBooksInvoice(transactionId, {
         ...invoicePayload,
         preview_hash: invoicePreview.preview_hash,
-      });
+      }));
       setInvoicePreview(result.invoice_preview);
       toast.success("QuickBooks invoice created", {
         description: `Invoice #${result.invoice_number} was created for ${formatMoney(Number(result.total))}.`,
@@ -782,13 +774,13 @@ export function FinancialsTab({
       if (payload?.error === "already_invoiced") {
         message = `This transaction already has QuickBooks Invoice #${payload.invoice_number ?? "unknown"}.`;
       } else if (payload?.error === "invoice_attempt_conflict") {
-        message = "A previous invoice request is still being reconciled. Refresh the preview before taking any further action.";
+        message = "A previous invoice request conflicts with this one. Have an administrator reconcile it before proceeding.";
       } else if (payload?.error === "invoice_preview_stale" || payload?.error === "invoice_preview_required") {
         message = "The invoice inputs changed after approval. Review the refreshed preview before creating the invoice.";
       } else if (payload?.error === "invoice_configuration_error") {
         message = "QuickBooks is not configured for this invoice. Verify the active service item and connection settings before retrying.";
       } else if (payload?.error === "invoice_outcome_unknown") {
-        message = "QuickBooks may have received this invoice, but the result was not confirmed. Verify the transaction in QuickBooks before retrying the unchanged preview.";
+        message = "Invoice creation is on hold. Have an administrator reconcile the customer, currency and total in QuickBooks. Do not submit again.";
       } else if (payload?.error === "invoice_creation_failed") {
         message = "QuickBooks rejected the invoice before confirming creation. Review the connection and invoice requirements, then build a fresh preview.";
       } else {
@@ -848,13 +840,19 @@ export function FinancialsTab({
           </p>
         </div>
         <CardContent className="space-y-4">
+          {!currency.po && (
+            <InlineNotice tone="warning">
+              The client quote does not establish the PO currency. Client PO changes, USD margin and QuickBooks invoicing are unavailable.
+            </InlineNotice>
+          )}
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] xl:items-end">
             <div className="space-y-2">
-              <Label htmlFor={`client-amount-${transactionId}`}>Client PO amount (USD)</Label>
+              <Label htmlFor={`client-amount-${transactionId}`}>Client PO amount ({currency.po ?? "currency unconfirmed"})</Label>
               <Input
                 id={`client-amount-${transactionId}`}
                 inputMode="decimal"
                 value={clientAmount}
+                readOnly={!currency.po}
                 onChange={(event) => {
                   setClientAmount(event.target.value);
                   clearAmountFieldError("client");
@@ -1013,7 +1011,7 @@ export function FinancialsTab({
                       <Label htmlFor={quoteId} className="block min-w-0 cursor-pointer leading-5">
                         <span className="block truncate font-medium text-foreground">{quote.supplier_name || `Supplier #${quote.supplier_id}`}</span>
                         <span className="mt-1 block font-semibold tabular-nums text-foreground">
-                          {formatMoney(Number(quote.amount), quote.currency || "USD")}
+                          {formatSupplierQuote(Number(quote.amount), quote.currency)}
                         </span>
                         <span className="mt-1 block text-xs font-normal text-muted-foreground">
                           {quote.lead_time_days ? `${quote.lead_time_days} day lead time` : "Lead time not provided"}
@@ -1284,7 +1282,9 @@ export function FinancialsTab({
             <div className="rounded-md border bg-secondary p-4">
               <p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">Client billable amount</p>
               <p className="mt-2 text-xl font-semibold tabular-nums text-foreground">
-                {savedClientBillableAmount == null ? "Not set" : formatMoney(Number(savedClientBillableAmount))}
+                {savedClientBillableAmount == null ? "Not set" : formatAmountWithCurrency(
+                  savedClientBillableAmount, savedClientPoAmount == null ? currency.quote : currency.po,
+                )}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">Source: {clientBillableSource}</p>
             </div>
@@ -1330,7 +1330,7 @@ export function FinancialsTab({
           {invoiceActionError ? <InlineNotice tone="error">{invoiceActionError}</InlineNotice> : null}
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Button type="button" variant="outline" onClick={handlePreviewInvoice} disabled={previewLoading || invoiceCreating || amountsChanged}>
+            <Button type="button" variant="outline" onClick={handlePreviewInvoice} disabled={!currency.po || previewLoading || invoiceCreating || amountsChanged}>
               {previewLoading ? <LoadingLabel label="Building preview…" /> : <><Eye aria-hidden="true" />Preview invoice</>}
             </Button>
 
@@ -1440,8 +1440,8 @@ export function FinancialsTab({
                   <p className="text-xs text-muted-foreground">All internal associated costs</p>
                   <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">{formatMoney(invoicePreview.totals.internal_associated_costs_total)}</p>
                 </div>
-                <div className={`rounded-md border p-3 ${invoicePreview.totals.estimated_margin >= 0 ? "border-[var(--color-success)] bg-[var(--color-success-soft)]" : "border-[var(--color-destructive)] bg-[var(--color-destructive-soft)]"}`}>
-                  <p className={invoicePreview.totals.estimated_margin >= 0 ? "text-xs text-[var(--color-success)]" : "text-xs text-destructive"}>Estimated margin</p>
+                <div className={`rounded-md border p-3 ${invoicePreview.totals.estimated_margin == null ? "" : invoicePreview.totals.estimated_margin >= 0 ? "border-[var(--color-success)] bg-[var(--color-success-soft)]" : "border-[var(--color-destructive)] bg-[var(--color-destructive-soft)]"}`}>
+                  <p className={invoicePreview.totals.estimated_margin == null ? "text-xs text-muted-foreground" : invoicePreview.totals.estimated_margin >= 0 ? "text-xs text-[var(--color-success)]" : "text-xs text-destructive"}>Estimated margin</p>
                   <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">{formatMoney(invoicePreview.totals.estimated_margin)}</p>
                 </div>
               </div>
@@ -1452,7 +1452,7 @@ export function FinancialsTab({
                   <div>
                     <p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">Internal supplier quote</p>
                     <p className="mt-1 text-sm leading-5 text-foreground">
-                      {invoicePreview.selected_supplier_quote.supplier_name || `Supplier #${invoicePreview.selected_supplier_quote.supplier_id}`} quoted {formatMoney(invoicePreview.selected_supplier_quote.amount, invoicePreview.selected_supplier_quote.currency)}
+                      {invoicePreview.selected_supplier_quote.supplier_name || `Supplier #${invoicePreview.selected_supplier_quote.supplier_id}`} quoted {formatSupplierQuote(invoicePreview.selected_supplier_quote.amount, invoicePreview.selected_supplier_quote.currency)}
                       {invoicePreview.selected_supplier_quote.lead_time_days ? ` with a ${invoicePreview.selected_supplier_quote.lead_time_days} day lead time` : ""}.
                     </p>
                   </div>

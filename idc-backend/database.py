@@ -1,7 +1,7 @@
 import json
 import os
 from contextlib import contextmanager
-from typing import Generator, Optional
+from typing import Callable, Generator, Optional
 
 import boto3
 import psycopg2
@@ -48,13 +48,13 @@ def _secret_json(client, secret_id: str) -> dict:
 
 def _credential_secret_ref(data: dict) -> Optional[str]:
 	"""Return a referenced credential secret name/ARN from an app config secret."""
+	if data.get("rds_master_secret_arn") or data.get("rds_master_secret_name"):
+		raise RuntimeError("Master credential references are not supported; configure an application credential secret")
 	for key in (
 		"db_credentials_secret_arn",
 		"db_credentials_secret_name",
 		"db_secret_arn",
 		"db_secret_name",
-		"rds_master_secret_arn",
-		"rds_master_secret_name",
 		"secret_arn",
 		"secret_name",
 	):
@@ -65,7 +65,7 @@ def _credential_secret_ref(data: dict) -> Optional[str]:
 
 
 def _resolve_cluster(session) -> dict:
-	"""Resolve RDS cluster metadata used for host/port/dbname and rotating secret ARN."""
+	"""Resolve connection metadata, never database credentials."""
 	cluster_arn = os.getenv("DB_CLUSTER_ARN") or os.getenv("DB_CLUSTER_ID")
 	if not cluster_arn:
 		return {}
@@ -78,12 +78,14 @@ def _resolve_cluster(session) -> dict:
 	return clusters[0]
 
 
-def _get_db_credentials() -> dict:
-	"""Fetch database credentials, following stable config and rotating RDS secrets."""
+def _get_db_credentials(secret_name: Optional[str] = None) -> dict:
+	"""Resolve only the explicitly configured credential secret, including rotation."""
+	if os.getenv("DB_USE_CLUSTER_MASTER_SECRET", "false").lower() in {"1", "true", "yes"}:
+		raise RuntimeError("DB_USE_CLUSTER_MASTER_SECRET is no longer supported; configure an application credential secret")
 	session = boto3.session.Session()
 	client = session.client(service_name="secretsmanager", region_name=_region_name())
 	try:
-		secret_name = _secret_name()
+		secret_name = secret_name or _secret_name()
 		data = _secret_json(client, secret_name)
 		loaded_secret_ids = {secret_name}
 
@@ -94,15 +96,6 @@ def _get_db_credentials() -> dict:
 			data = {**data, **credential_data}
 			loaded_secret_ids.add(credential_ref)
 
-		cluster = {}
-		if os.getenv("DB_USE_CLUSTER_MASTER_SECRET", "true").lower() not in {"0", "false", "no"}:
-			cluster = _resolve_cluster(session)
-			master_secret_arn = (cluster.get("MasterUserSecret") or {}).get("SecretArn")
-			if master_secret_arn and master_secret_arn not in loaded_secret_ids:
-				credential_data = _secret_json(client, master_secret_arn)
-				data = {**data, **credential_data}
-				loaded_secret_ids.add(master_secret_arn)
-
 		# Normalize common RDS secret shapes
 		username = data.get("username") or data.get("user") or data.get("dbUser")
 		password = data.get("password") or data.get("pwd")
@@ -110,7 +103,7 @@ def _get_db_credentials() -> dict:
 		port = data.get("port")
 		dbname = data.get("dbname") or data.get("database") or data.get("dbName")
 
-		# Fallbacks when the RDS-managed secret omits host/port/dbname
+		# A rotating application secret may omit connection metadata.
 		if not host:
 			host = os.getenv("DB_HOST")
 		if not port:
@@ -120,12 +113,11 @@ def _get_db_credentials() -> dict:
 			dbname = os.getenv("DB_NAME")
 
 		if (not host or not port or not dbname):
-			if not cluster:
-				cluster = _resolve_cluster(session)
+			cluster = _resolve_cluster(session)
 			if cluster:
 				host = host or cluster.get("Endpoint")
 				port = port or cluster.get("Port")
-				dbname = dbname or cluster.get("DatabaseName") or "postgres"
+				dbname = dbname or cluster.get("DatabaseName")
 
 		missing_fields = [
 			name
@@ -165,21 +157,94 @@ def _get_db_credentials() -> dict:
 		) from exc
 
 
-def get_engine():
-	"""Create or return an engine that resolves rotating credentials per new connection."""
-	global _engine, _SessionLocal
-	if _engine is not None:
-		return _engine
+def _validate_runtime_role(connection) -> None:
+	"""Fail closed when production credentials have database administration powers."""
+	with connection.cursor() as cursor:
+		cursor.execute("""
+			WITH identities AS (
+				SELECT oid FROM pg_catalog.pg_roles
+				WHERE rolname IN (session_user, current_user)
+			), application_schema AS (
+				SELECT oid FROM pg_catalog.pg_namespace
+				WHERE nspname = ANY(pg_catalog.current_schemas(false))
+			)
+			SELECT
+				NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = session_user)
+					OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = current_user),
+				NOT EXISTS (SELECT 1 FROM application_schema),
+				EXISTS (
+					SELECT 1 FROM identities actor CROSS JOIN pg_catalog.pg_roles privileged
+					WHERE pg_catalog.pg_has_role(actor.oid, privileged.oid, 'MEMBER')
+					AND (
+						privileged.rolsuper OR privileged.rolcreatedb OR privileged.rolcreaterole
+						OR privileged.rolreplication OR privileged.rolbypassrls
+						OR privileged.rolname IN (
+							'rds_superuser', 'rdsadmin', 'pg_read_server_files',
+							'pg_write_server_files', 'pg_execute_server_program'
+						)
+					)
+				),
+				EXISTS (
+					SELECT 1 FROM identities actor
+					WHERE pg_catalog.has_database_privilege(actor.oid, pg_catalog.current_database(), 'CREATE')
+				),
+				EXISTS (
+					SELECT 1 FROM identities actor CROSS JOIN application_schema app
+					WHERE pg_catalog.has_schema_privilege(actor.oid, app.oid, 'CREATE')
+				),
+				EXISTS (
+					SELECT 1 FROM identities actor CROSS JOIN pg_catalog.pg_class object
+					JOIN application_schema app ON app.oid = object.relnamespace
+					WHERE pg_catalog.pg_has_role(actor.oid, object.relowner, 'MEMBER')
+				)
+		""")
+		privileges = cursor.fetchone()
+	if not privileges or any(privileges):
+		raise RuntimeError("The API database role must not have database administration privileges")
+	connection.rollback()
+
+
+def _verify_target(credentials: dict, *, runtime: bool) -> None:
+	"""Pin both isolated identities to the reviewed writer without sharing secrets."""
+	login = os.getenv("DB_RUNTIME_USER")
+	expected = login if runtime else os.getenv("DB_MIGRATION_USER")
+	if not login or not expected or (not runtime and login == expected):
+		raise RuntimeError("Separate database identities are required")
+	if not os.getenv("DB_SCHEMA") or any(
+		not os.getenv(setting) or os.getenv(setting) != str(credentials.get(field))
+		for setting, field in (("DB_HOST", "host"), ("DB_PORT", "port"), ("DB_NAME", "dbname"))
+	) or expected != credentials["username"]:
+		raise RuntimeError("Database credentials do not match the approved target or login")
+	if os.getenv("DB_SSLMODE") != "verify-full":
+		raise RuntimeError("DB_SSLMODE=verify-full is required for this connection")
+
+
+def _verify_session(connection, credentials: dict) -> None:
+	with connection.cursor() as cursor:
+		cursor.execute("""
+			SELECT current_database(), session_user, current_user, current_schemas(false),
+				pg_catalog.pg_is_in_recovery()
+		""")
+		expected = credentials["username"]
+		if cursor.fetchone() != (credentials["dbname"], expected, expected, [os.environ["DB_SCHEMA"]], False):
+			raise RuntimeError("Unexpected database, identity, schema search path or read replica")
+	connection.rollback()
+
+
+def _create_engine(credential_provider: Callable[[], dict], *, runtime: bool):
 
 	def connect_with_current_secret():
-		creds = _get_db_credentials()
+		creds = credential_provider()
+		verify_target = not runtime or os.getenv("RENDER") or os.getenv("APP_ENV", "").lower() == "production"
+		if verify_target:
+			_verify_target(creds, runtime=runtime)
 		sslmode = os.getenv("DB_SSLMODE", "require" if os.getenv("RENDER") else "prefer")
 		connect_kwargs = {
 			"user": creds["username"],
 			"password": creds["password"],
 			"host": creds["host"],
 			"port": creds["port"],
-			"dbname": creds.get("dbname", "postgres"),
+			"dbname": creds["dbname"],
 			"connect_timeout": _env_int("DB_CONNECT_TIMEOUT_SECONDS", 10),
 			"options": f"-c statement_timeout={_env_int('DB_STATEMENT_TIMEOUT_MS', 30000)}",
 			"application_name": os.getenv("DB_APPLICATION_NAME", "idc-backend"),
@@ -190,9 +255,18 @@ def get_engine():
 			connect_kwargs["sslrootcert"] = sslrootcert
 		if sslmode in {"verify-ca", "verify-full"} and not sslrootcert:
 			raise RuntimeError("DB_SSLROOTCERT is required when DB_SSLMODE verifies certificates")
-		return psycopg2.connect(**connect_kwargs)
+		connection = psycopg2.connect(**connect_kwargs)
+		if verify_target:
+			try:
+				_verify_session(connection, creds)
+				if runtime:
+					_validate_runtime_role(connection)
+			except Exception:
+				connection.close()
+				raise
+		return connection
 
-	_engine = create_engine(
+	return create_engine(
 		"postgresql+psycopg2://",
 		creator=connect_with_current_secret,
 		pool_pre_ping=True,
@@ -202,8 +276,24 @@ def get_engine():
 		pool_timeout=_env_int("DB_POOL_TIMEOUT_SECONDS", 15),
 		pool_use_lifo=True,
 	)
+
+
+def get_engine():
+	"""Return the runtime engine; each new connection reads current app credentials."""
+	global _engine, _SessionLocal
+	if _engine is not None:
+		return _engine
+	_engine = _create_engine(_get_db_credentials, runtime=True)
 	_SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=_engine)
 	return _engine
+
+
+def get_migration_engine():
+	"""Use an explicit migration identity, separately from the web service's identity."""
+	secret_name = os.getenv("DB_MIGRATION_SECRET_NAME", "").strip()
+	if not secret_name or secret_name == _secret_name():
+		raise RuntimeError("DB_MIGRATION_SECRET_NAME must identify a separate migration credential secret")
+	return _create_engine(lambda: _get_db_credentials(secret_name), runtime=False)
 
 
 def reset_engine() -> None:

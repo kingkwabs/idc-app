@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Activity, ArrowUpRight, CircleDollarSign } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
-import { fetchTransactionSummary } from "../lib/api";
+import { fetchTransactionSummary, type TransactionSummary } from "../lib/api";
 import { Skeleton } from "./ui/skeleton";
 
 const currencyFormatter = new Intl.NumberFormat("en-US", {
@@ -17,8 +17,7 @@ function errorMessage(error: unknown): string {
 
 export function KPICards({ refreshKey = 0 }: { refreshKey?: number }) {
   const navigate = useNavigate();
-  const [activeCount, setActiveCount] = useState(0);
-  const [totalRevenue, setTotalRevenue] = useState(0);
+  const [summary, setSummary] = useState<TransactionSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,8 +31,7 @@ export function KPICards({ refreshKey = 0 }: { refreshKey?: number }) {
       try {
         const summary = await fetchTransactionSummary();
         if (cancelled) return;
-        setActiveCount(summary.active_count);
-        setTotalRevenue(summary.total_revenue);
+        setSummary(summary);
       } catch (loadError: unknown) {
         if (!cancelled) setError(errorMessage(loadError));
       } finally {
@@ -50,18 +48,20 @@ export function KPICards({ refreshKey = 0 }: { refreshKey?: number }) {
     () => [
       {
         label: "Active transactions",
-        value: String(activeCount),
+        value: String(summary?.active_count ?? 0),
         context: "Open the transaction register",
         icon: Activity,
       },
       {
         label: "Recorded client value",
-        value: currencyFormatter.format(totalRevenue),
-        context: "Quoted or ordered across transactions",
+        value: currencyFormatter.format(summary?.total_revenue ?? 0),
+        context: summary?.excluded_currency_count
+          ? `USD subtotal · ${summary.excluded_currency_count} excluded for currency`
+          : "Quoted or ordered across transactions",
         icon: CircleDollarSign,
       },
     ],
-    [activeCount, totalRevenue],
+    [summary],
   );
 
   return (

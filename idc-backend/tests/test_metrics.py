@@ -50,6 +50,7 @@ def test_active_metrics_use_terminal_workflow_states(client):
 		"active_transactions": 2,
 		"completed_transactions": 1,
 		"total_revenue": 400.0,
+		"excluded_currency_count": 0,
 	}]
 
 	link_url = f"/api/transactions/{cancelled}/suppliers"
@@ -67,3 +68,28 @@ def test_active_metrics_use_terminal_workflow_states(client):
 	).status_code == 201
 	assert client.get("/api/suppliers/summary").get_json()["engaged_suppliers"] == 1
 	assert active_rfq > 0
+
+
+def test_incomparable_values_are_excluded_from_usd_totals_and_sort(client):
+	import database
+	from models import Client, Transaction
+
+	assert login(client).status_code == 200
+	with database.db_session() as session:
+		session.add_all([Client(id=1, name="Mixed"), Client(id=2, name="Unused")])
+		session.add_all([
+			Transaction(id=1, client_id=1, client_po_amount=20, client_quote_amount=30),
+			Transaction(id=2, client_id=1, client_quote_currency=" usd ", client_quote_amount=10),
+			Transaction(id=3, client_id=1, client_quote_currency="EUR", client_po_amount=100),
+			Transaction(id=4, client_id=1, client_quote_currency="CAD", client_quote_amount=1),
+			Transaction(id=5, client_id=1, client_quote_currency="EUR"),
+		])
+	summary = client.get("/api/transactions/summary").get_json()
+	mixed, unused = client.get("/api/clients/metrics").get_json()["items"]
+	for metrics in (summary, mixed):
+		assert metrics["total_revenue"] == 30
+		assert metrics["excluded_currency_count"] == 2
+	assert unused["total_revenue"] == unused["excluded_currency_count"] == 0
+	for direction, expected in [("asc", [2, 1]), ("desc", [1, 2])]:
+		rows = client.get(f"/api/transactions?sort=amount&direction={direction}").get_json()["items"]
+		assert [row["id"] for row in rows[:2]] == expected

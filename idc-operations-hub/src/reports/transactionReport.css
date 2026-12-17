@@ -1,0 +1,37 @@
+@media print {
+  @page management {
+    margin: 14mm;
+  }
+
+  /* Radix portals the preview alongside the app. Only the report belongs on paper. */
+  html:has([data-management-report]),
+  body:has([data-management-report]) {
+    background: transparent;
+    min-height: auto;
+    overflow: visible !important;
+  }
+
+  body:has([data-management-report]) > :not([data-management-report]),
+  [data-management-report] > button {
+    display: none;
+  }
+
+  [data-management-report] {
+    page: management;
+    position: static;
+    display: block;
+    width: auto;
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    transform: none;
+    border: none;
+    box-shadow: none;
+    background: transparent;
+  }
+
+  [data-management-report] article {
+    font-size: 10pt;
+    line-height: 1.3;
+  }
+}

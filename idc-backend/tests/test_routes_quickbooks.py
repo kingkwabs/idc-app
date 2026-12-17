@@ -3,6 +3,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
 import requests
 from sqlalchemy import event
 
@@ -23,6 +24,11 @@ from models import (
 from quickbooks_service import QuickBooksConfigurationError
 
 
+@pytest.fixture(autouse=True)
+def enable_mock_quickbooks(monkeypatch):
+	monkeypatch.setenv("QB_OPERATIONS_ENABLED", "true")
+
+
 def _register_quickbooks(app):
 	if "quickbooks" not in app.blueprints:
 		app.register_blueprint(routes_quickbooks.bp)
@@ -33,6 +39,34 @@ def _block_http(monkeypatch):
 		raise AssertionError("QuickBooks route tests must not make network requests")
 
 	monkeypatch.setattr(requests.sessions.Session, "request", fail)
+
+
+@pytest.mark.parametrize("setting", [None, "false", "invalid"])
+def test_pause_blocks_all_quickbooks_operations_without_side_effects(app, monkeypatch, setting):
+	if setting is None:
+		monkeypatch.delenv("QB_OPERATIONS_ENABLED")
+	else:
+		monkeypatch.setenv("QB_OPERATIONS_ENABLED", setting)
+	_register_quickbooks(app)
+	_block_http(monkeypatch)
+	client = app.test_client()
+	assert login(client).status_code == 200
+	service = MagicMock(side_effect=AssertionError("unexpected QuickBooks client"))
+	session = MagicMock(side_effect=AssertionError("unexpected QuickBooks session"))
+	monkeypatch.setattr(routes_quickbooks, "QuickBooksService", service)
+	monkeypatch.setattr(routes_quickbooks, "db_session", session)
+	for method, path in (
+		("GET", "status"), ("GET", "auth/connect"), ("GET", "callback?state=fixture"),
+		("POST", "disconnect"), ("POST", "transactions/1/invoice-preview"),
+		("POST", "transactions/1/create-invoice"),
+	):
+		response = client.open("/quickbooks/" + path, method=method, headers=csrf_headers(client))
+		assert response.status_code == 503
+		assert response.get_json()["error"] == "quickbooks_paused"
+	assert client.options("/quickbooks/status").status_code == 200
+	assert client.get("/api/transactions").status_code == 200
+	service.assert_not_called()
+	session.assert_not_called()
 
 
 def test_oauth_state_is_random_persisted_single_use_and_callback_is_empty_302(
@@ -180,7 +214,11 @@ def test_status_never_returns_realm_or_credentials(app, monkeypatch):
 	assert "refresh_token" not in payload
 
 
-def test_invoice_plan_rejects_non_usd_transactions(app):
+def test_invoice_plan_rejects_non_usd_transactions(app, monkeypatch):
+	_register_quickbooks(app)
+	_block_http(monkeypatch)
+	service = MagicMock()
+	monkeypatch.setattr(routes_quickbooks, "QuickBooksService", service)
 	with database.db_session() as session:
 		customer = Client(name="International Client")
 		session.add(customer)
@@ -194,10 +232,24 @@ def test_invoice_plan_rejects_non_usd_transactions(app):
 		session.add(transaction)
 		session.flush()
 
+		transaction_id = transaction.id
 		plan = routes_quickbooks._build_invoice_plan(session, transaction)
 
 	assert plan["can_create"] is False
 	assert "supports USD transactions only" in " ".join(plan["errors"])
+	assert "currency is unconfirmed" in " ".join(plan["errors"])
+	assert "totals" not in plan and "preview_hash" not in plan
+	client = app.test_client()
+	assert login(client).status_code == 200
+	for operation in ("invoice-preview", "create-invoice"):
+		response = client.post(
+			f"/quickbooks/transactions/{transaction_id}/{operation}",
+			headers=csrf_headers(client),
+			json={},
+		)
+		assert response.status_code == 400
+		assert response.get_json() == plan
+	service.assert_not_called()
 
 
 def test_create_route_locks_transaction_and_disables_attachments(app, monkeypatch):
@@ -312,7 +364,8 @@ def test_create_route_rejects_stale_invoice_preview(app, monkeypatch):
 	service.create_invoice.assert_not_called()
 
 
-def test_invoice_plan_bills_only_selected_costs_and_keeps_mixed_currency_quote_internal(app):
+@pytest.mark.parametrize("currency", ["EUR", None, "", "  ", "??"])
+def test_invoice_plan_bills_only_selected_costs_and_keeps_mixed_currency_quote_internal(app, currency):
 	with database.db_session() as session:
 		customer = Client(name="Margin Client")
 		supplier = Supplier(name="Euro Supplier")
@@ -332,7 +385,7 @@ def test_invoice_plan_bills_only_selected_costs_and_keeps_mixed_currency_quote_i
 			transaction_id=transaction.id,
 			supplier_id=supplier.id,
 			amount=100,
-			currency="EUR",
+			currency=currency,
 		)
 		selected_cost = AssociatedCost(
 			transaction_id=transaction.id,
@@ -366,9 +419,24 @@ def test_invoice_plan_bills_only_selected_costs_and_keeps_mixed_currency_quote_i
 	assert plan["totals"]["internal_supplier_cost_basis"] == 400.0
 	assert plan["totals"]["internal_associated_costs_total"] == 150.0
 	assert plan["totals"]["estimated_margin"] == 550.0
-	assert plan["selected_supplier_quote"]["currency"] == "EUR"
+	assert plan["selected_supplier_quote"]["currency"] == ("EUR" if currency == "EUR" else None)
+	if currency != "EUR":
+		assert "currency is unconfirmed" in " ".join(plan["warnings"])
 	assert "SUP-PO-1" not in plan["notes"]
 	assert "used for estimated margin instead" in " ".join(plan["warnings"])
+
+
+@pytest.mark.parametrize("po, expected_margin", [(None, None), (0, 100)])
+def test_unknown_supplier_currency_requires_real_fallback_amount(app, po, expected_margin):
+	with database.db_session() as session:
+		session.add_all([Client(id=1, name="Buyer"), Supplier(id=1, name="Seller")])
+		transaction = Transaction(id=1, client_id=1, client_po_amount=100, supplier_po_amount=po)
+		session.add(transaction)
+		session.add(SupplierQuote(id=1, transaction_id=1, supplier_id=1, amount=30, currency=None))
+		session.flush()
+		plan = routes_quickbooks._build_invoice_plan(session, transaction, selected_quote_id=1)
+		assert plan["totals"]["internal_supplier_cost_basis"] == po
+		assert plan["totals"]["estimated_margin"] == expected_margin
 
 
 def test_invoice_plan_rejects_intuit_field_overflows(app):
@@ -506,7 +574,8 @@ def test_oauth_state_creation_prunes_old_used_and_expired_records(app):
 		assert session.query(QuickBooksOAuthState).count() == 1
 
 
-def test_create_route_reports_unknown_outcome_distinctly(app, monkeypatch):
+@pytest.mark.parametrize("outcome", ["pending", "unknown"])
+def test_create_route_reports_unknown_outcome_distinctly(app, monkeypatch, outcome):
 	_register_quickbooks(app)
 	_block_http(monkeypatch)
 	with database.db_session() as session:
@@ -538,7 +607,7 @@ def test_create_route_reports_unknown_outcome_distinctly(app, monkeypatch):
 				request_id="request-id",
 				payload_hash="c" * 64,
 				payload_json="{}",
-				status="unknown",
+				status=outcome,
 				attempt_count=1,
 			))
 			self.session.commit()
@@ -559,6 +628,17 @@ def test_create_route_reports_unknown_outcome_distinctly(app, monkeypatch):
 	)
 	assert response.status_code == 502
 	assert response.get_json() == {"error": "invoice_outcome_unknown"}
+	service = MagicMock()
+	monkeypatch.setattr(routes_quickbooks, "QuickBooksService", service)
+	held = client.post(f"/quickbooks/transactions/{transaction_id}/invoice-preview",
+		headers=csrf_headers(client), json={}).get_json()
+	assert not held["can_create"]
+	assert "reconciliation" in " ".join(held["errors"])
+	retry = client.post(f"/quickbooks/transactions/{transaction_id}/create-invoice",
+		headers=csrf_headers(client), json={"preview_hash": preview["preview_hash"]})
+	assert retry.status_code == 409
+	assert retry.get_json() == {"error": "invoice_outcome_unknown"}
+	service.assert_not_called()
 
 
 def test_create_route_reports_configuration_failure_before_unknown_outcome(app, monkeypatch):

@@ -60,14 +60,9 @@ Store that key as a secret and back it up securely. Do not replace it casually: 
 
 Local sandbox configuration uses `QB_ENVIRONMENT=sandbox`, sandbox credentials, the local callback, and the local frontend URL. Using an encryption key locally is strongly recommended and exercises the production storage path.
 
-## 4. Apply the schema upgrade
+## 4. Verify the existing schema
 
-Deployment must run the repository's schema upgrade before the app starts:
-
-```bash
-cd idc-backend
-python scripts/ddl_upgrade.py
-```
+Follow the [isolated database cutover](DEPLOY.md#database-role-and-migration-cutover). This release requires an already-current QuickBooks schema. The scoped security upgrade does not install or repair QuickBooks. If any prerequisite is absent, stop and review a separate upgrade on a restore. Never run historical cleanup from the web service.
 
 Verify that the database contains:
 
@@ -148,17 +143,19 @@ Invoice behavior is deliberately narrow:
 - Invoice line descriptions are limited to Intuit's 4,000-character line limit.
 - All lines use the configured existing service item.
 - Version 1 accepts USD transactions only and does not perform currency conversion.
-- A non-USD supplier quote remains visible as internal context but is excluded from the USD margin calculation; the stored USD supplier PO amount is used instead.
+- Only a confirmed USD supplier quote can override the stored supplier PO amount for margin. Missing or malformed quote currencies are unconfirmed. Without either a comparable selected quote or a supplier PO amount, estimated margin is unavailable.
 - QuickBooks controls any tax behavior associated with the configured company, customer, and service item; verify the result in sandbox.
 - No documents or other attachments are uploaded in v1.
 
 These boundaries follow Intuit's published limits for [50-character request IDs](https://developer.intuit.com/app/developer/qbpayments/docs/learn/learn-basic-field-definitions), [1,000-character invoice customer messages](https://static.developer.intuit.com/sdkdocs/qbv3doc/ippdotnetdevkitv3/html/e0ffd4e3-92c0-52fc-831e-b242d1abde97.htm), and [4,000-character invoice line descriptions](https://static.developer.intuit.com/sdkdocs/qbv3doc/ippdotnetdevkitv3/html/813f453b-2705-24b7-d9a1-62f8bc4681db.htm).
 
-The transaction row is locked during creation. Before the invoice request, the backend persists a canonical payload hash and JSON plus a stable request ID of at most 50 characters. Attempt states are `pending`, `succeeded`, `failed`, and `unknown`. An unknown outcome can be retried only against the same realm fingerprint and payload; Intuit receives the same request ID.
+The transaction row is locked during creation. Before the invoice request, the backend persists a canonical payload hash and JSON plus a stable request ID of at most 50 characters. Attempt states are `pending`, `succeeded`, `failed`, and `unknown`. A pending or unknown result blocks resubmission, even for an identical payload. A known failure before submission can be retried only with the same company, approved payload and request ID. Reconcile legacy failed attempts before rollout because previous builds could mark SDK failures after submission as failed.
+
+Confirm the approved sandbox company and its currency settings first. The service requires a USD customer and sends a USD currency reference. It checks the returned customer, invoice ID, number, currency and exact total against the saved approval. Missing currency evidence, unconfirmed customer creation, a transport error during submission or an unexpected tax adjustment puts the attempt on hold. An invoice might already exist. Review the company, customer mapping, original request ID, approved lines, tax, total and invoice in the authorized system. Escalate discrepancies to the accounting owner. There is no automatic reconciliation or override in this release. Any manual correction needs its own review and audit trail.
 
 Creation also compares the submitted preview hash with a fresh server-side plan. If transaction amounts, selected costs, quote context, or customer memo changed after review, creation returns `invoice_preview_stale` and sends nothing to Intuit.
 
-On success, the attempt result and transaction invoice ID, number, status, realm fingerprint, invoice time, and last-synced time are committed together.
+For authenticated requests, success commits the attempt result, transaction invoice fields and attributed activity together. A failed local commit after external submission can leave a pending attempt. Reconcile it before retrying.
 
 ## 8. Disconnect
 
@@ -179,7 +176,9 @@ cd idc-backend
 uv run --isolated --with-requirements requirements.txt pytest -q tests/test_qb_token_crypto.py tests/test_quickbooks_service.py tests/test_routes_quickbooks.py
 ```
 
-The tests replace both SDK clients and fail any attempted HTTP request. The root-level `test_quickbooks.py` script performs live sandbox data operations and is never part of pytest. It now reuses the production invoice planner, but run it only with `QB_ENVIRONMENT=sandbox` and the explicit `QB_ALLOW_SANDBOX_SMOKE=true` gate.
+Automated tests use synthetic data with mocked SDK or HTTP calls. The optional `idc-backend/test_quickbooks.py` runs separately. Review the exact disposable Intuit company, callback, local database, test record IDs and effects before any external operation. Never use real customers, tunnels, cloud databases, production credentials or plaintext token exports.
+
+The helper requires `QB_ENVIRONMENT=sandbox`, `QB_ALLOW_SANDBOX_SMOKE=true` and `QB_SMOKE_LOCAL_PORT` for a pre-provisioned loopback PostgreSQL database named `idc_qb_sandbox` with the `idc_smoke` runtime role. It does no schema setup. Even checking the connection can contact Intuit for discovery and migrate locally stored credentials. Customer and invoice commands require explicit IDs and can create external records. Full-test creates fictional local rows, a sandbox customer and a sandbox invoice. Review OAuth, token refresh, totals, timeout and replay evidence in the designated sandbox. Operator reconciliation is required for every pending or unknown outcome before further attempts.
 
 Perform manual end-to-end validation only in an Intuit sandbox with an approved disposable transaction. Confirm the customer, service item, amount, memo, and invoice number directly in QuickBooks.
 
@@ -201,6 +200,6 @@ EULA: https://www.idcenergy.co/eula
 - Service item not found: create an active QuickBooks `Service` item whose name exactly matches `QB_SERVICE_ITEM_NAME`.
 - `invoice_attempt_conflict`: the company or approved payload differs from the durable first attempt. Do not bypass the attempt row; reconcile the original operation first.
 - `invoice_configuration_error`: verify the connected company and configured service item; no invoice request was accepted.
-- `invoice_outcome_unknown`: Intuit may have received the request. Verify QuickBooks first, then retry only the unchanged preview so the same request ID is reused.
-- Attempt status `unknown`: retry the unchanged operation so the same Intuit request ID is reused, then verify the result in QuickBooks.
+- `invoice_outcome_unknown`: The result needs reconciliation. Do not resubmit, delete the attempt or bypass the hold.
+- Attempt status `pending` or `unknown` requires reconciliation. Inspect the original request, company and transaction in the approved sandbox. Never retry automatically or delete an attempt to clear it.
 - Disconnect returns `502`: Intuit revocation failed and local credentials were intentionally retained.

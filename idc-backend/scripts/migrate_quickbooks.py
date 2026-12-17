@@ -18,7 +18,7 @@ import os
 # Add parent directory to path to import modules
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from database import get_engine
+from database import get_migration_engine
 from sqlalchemy import text, inspect
 from models import Base, QuickBooksToken
 
@@ -46,7 +46,7 @@ def migrate_quickbooks_tables():
     print("=" * 60)
     print()
 
-    engine = get_engine()
+    engine = get_migration_engine()
 
     try:
         with engine.connect() as conn:

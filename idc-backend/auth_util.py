@@ -2,9 +2,7 @@ import hashlib
 import hmac
 import os
 import secrets
-import threading
 import time
-from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 from typing import Optional
@@ -17,6 +15,7 @@ from flask import g, jsonify, request
 
 from database import db_session
 from models import AuthSession, Employee
+from rate_limits import RateLimitDecision, consume_rate_limit, request_client_ip
 
 
 SESSION_COOKIE_NAME = "idc_session"
@@ -24,8 +23,6 @@ CSRF_COOKIE_NAME = "idc_csrf"
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 _PASSWORD_HASHER = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=4)
 _DUMMY_PASSWORD_HASH = _PASSWORD_HASHER.hash("idc-invalid-login-sentinel")
-_LOGIN_ATTEMPTS: OrderedDict[str, list[float]] = OrderedDict()
-_LOGIN_ATTEMPTS_LOCK = threading.Lock()
 _COMMON_PASSWORDS = {
 	"adminpass123",
 	"password1234",
@@ -123,34 +120,23 @@ def password_policy_errors(password: str, email: Optional[str] = None) -> list[s
 	return errors
 
 
-def login_rate_limit_key(email: str) -> str:
-	forwarded_for = request.headers.get("X-Forwarded-For", "")
-	client_ip = forwarded_for.split(",", 1)[0].strip() or request.remote_addr or "unknown"
-	return f"{client_ip}:{normalize_email(email)}"
-
-
-def consume_login_attempt(key: str) -> bool:
-	window_seconds = int(os.getenv("LOGIN_RATE_LIMIT_WINDOW_SECONDS", "900"))
-	max_attempts = int(os.getenv("LOGIN_RATE_LIMIT_ATTEMPTS", "10"))
-	max_keys = max(int(os.getenv("LOGIN_RATE_LIMIT_MAX_KEYS", "10000")), 1)
-	now = time.monotonic()
-	with _LOGIN_ATTEMPTS_LOCK:
-		recent = [stamp for stamp in _LOGIN_ATTEMPTS.get(key, []) if now - stamp < window_seconds]
-		if len(recent) >= max_attempts:
-			_LOGIN_ATTEMPTS[key] = recent
-			_LOGIN_ATTEMPTS.move_to_end(key)
-			return False
-		recent.append(now)
-		if key not in _LOGIN_ATTEMPTS and len(_LOGIN_ATTEMPTS) >= max_keys:
-			_LOGIN_ATTEMPTS.popitem(last=False)
-		_LOGIN_ATTEMPTS[key] = recent
-		_LOGIN_ATTEMPTS.move_to_end(key)
-		return True
-
-
-def clear_login_attempts(key: str) -> None:
-	with _LOGIN_ATTEMPTS_LOCK:
-		_LOGIN_ATTEMPTS.pop(key, None)
+def consume_authentication_attempt(identity: str, *, reauthentication: bool = False) -> RateLimitDecision:
+	"""Bound password checks by trusted client IP and a stable account identity."""
+	ip_decision = consume_rate_limit(
+		"authentication-ip",
+		request_client_ip(),
+		int(os.getenv("LOGIN_IP_RATE_LIMIT_ATTEMPTS", "100")),
+		int(os.getenv("LOGIN_RATE_LIMIT_WINDOW_SECONDS", "900")),
+	)
+	if not ip_decision.allowed:
+		return ip_decision
+	prefix = "REAUTH" if reauthentication else "LOGIN"
+	return consume_rate_limit(
+		"reauth-account" if reauthentication else "login-account",
+		identity,
+		int(os.getenv(f"{prefix}_RATE_LIMIT_ATTEMPTS", "5" if reauthentication else "10")),
+		int(os.getenv(f"{prefix}_RATE_LIMIT_WINDOW_SECONDS", "900")),
+	)
 
 
 def _session_ttl() -> timedelta:

@@ -96,18 +96,13 @@ export function QuickBooksSettingsPage({ userRole }: QuickBooksSettingsPageProps
     if (!connection || handledConnection.current === connection) return;
     handledConnection.current = connection;
 
-    if (connection === "success") {
-      toast.success("QuickBooks connected", {
-        description: "The encrypted company connection is ready for invoice validation.",
-      });
-      void refreshStatus();
-    } else {
+    if (connection !== "success") {
       toast.error("QuickBooks connection was not completed", {
         description: "No connection details were changed. Check the Intuit setup and try again.",
       });
     }
     navigate("/quickbooks", { replace: true });
-  }, [location.search, navigate, refreshStatus]);
+  }, [location.search, navigate]);
 
   const handleConnect = async () => {
     setConnecting(true);
@@ -154,8 +149,20 @@ export function QuickBooksSettingsPage({ userRole }: QuickBooksSettingsPageProps
     );
   }
 
-  const connected = Boolean(status?.connected);
-  const refreshDaysLeft = daysUntil(status?.refresh_expires_at);
+  if (loading || !status || statusError) {
+    return (
+      <Alert className="mx-auto max-w-2xl">
+        <AlertTitle>QuickBooks Online</AlertTitle>
+        <AlertDescription>
+          {loading ? "Checking connection..." : statusError}
+          {!loading && <Button variant="outline" onClick={() => void refreshStatus()}>Refresh status</Button>}
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  const connected = status.connected;
+  const refreshDaysLeft = daysUntil(status.refresh_expires_at);
   const grantExpired = connected && refreshDaysLeft !== null && refreshDaysLeft <= 0;
   const grantWarning = connected && refreshDaysLeft !== null && refreshDaysLeft > 0 && refreshDaysLeft <= 14;
 
@@ -167,19 +174,11 @@ export function QuickBooksSettingsPage({ userRole }: QuickBooksSettingsPageProps
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">QuickBooks Online</h1>
           <p className="mt-1 text-sm text-muted-foreground">Manage the single production company connection used for customer invoices.</p>
         </div>
-        <Button type="button" variant="outline" onClick={() => void refreshStatus()} disabled={loading}>
-          <RefreshCw aria-hidden="true" className={loading ? "animate-spin" : undefined} />
+        <Button type="button" variant="outline" onClick={() => void refreshStatus()}>
+          <RefreshCw aria-hidden="true" />
           Refresh status
         </Button>
       </header>
-
-      {statusError && (
-        <Alert variant="destructive">
-          <AlertCircle aria-hidden="true" />
-          <AlertTitle>Status unavailable</AlertTitle>
-          <AlertDescription>{statusError}</AlertDescription>
-        </Alert>
-      )}
 
       {(grantWarning || grantExpired) && (
         <Alert variant={grantExpired ? "destructive" : "default"}>
@@ -201,7 +200,7 @@ export function QuickBooksSettingsPage({ userRole }: QuickBooksSettingsPageProps
               {connected ? <Link2 aria-hidden="true" className="size-5" /> : <Unlink aria-hidden="true" className="size-5" />}
             </div>
             <div>
-              <CardTitle>{loading ? "Checking connection..." : connected ? "Company connected" : "Connection required"}</CardTitle>
+              <CardTitle>{connected ? "Company connected" : "Connection required"}</CardTitle>
               <CardDescription className="mt-1 max-w-2xl">
                 {connected
                   ? "IDC can create customer records and idempotent invoices after an administrator approves the preview."
@@ -215,17 +214,15 @@ export function QuickBooksSettingsPage({ userRole }: QuickBooksSettingsPageProps
               ? "border-[var(--color-success)] bg-[var(--color-success-soft)] text-foreground"
               : "border-[var(--idc-amber)] bg-[var(--color-warning-soft)] text-foreground"}
           >
-            {loading && <LoaderCircle aria-hidden="true" className="animate-spin" />}
-            {!loading && connected && <CheckCircle2 aria-hidden="true" />}
-            {!loading && !connected && <AlertCircle aria-hidden="true" />}
-            {loading ? "Checking" : connected ? "Connected" : "Not connected"}
+            {connected ? <CheckCircle2 aria-hidden="true" /> : <AlertCircle aria-hidden="true" />}
+            {connected ? "Connected" : "Not connected"}
           </Badge>
         </CardHeader>
 
         <CardContent className="space-y-6">
           <div className="grid gap-3 md:grid-cols-3">
-            <DetailRow label="Access credential" value={formatDate(status?.token_expires_at)} />
-            <DetailRow label="Refresh grant" value={formatDate(status?.refresh_expires_at)} />
+            <DetailRow label="Access credential" value={formatDate(status.token_expires_at)} />
+            <DetailRow label="Refresh grant" value={formatDate(status.refresh_expires_at)} />
             <DetailRow label="Credential storage" value="Encrypted at rest; server-only" />
           </div>
 

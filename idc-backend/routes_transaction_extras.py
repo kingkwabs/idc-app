@@ -1,7 +1,13 @@
 from flask import Blueprint, g, request, jsonify, send_file
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from database import db_session
+from activity_service import record_transaction_event, record_user_note
+from document_formats import (
+	DOCUMENT_CATEGORIES, FORMATS, PO_CATEGORIES, download_filename, supports_document, upload_policy,
+)
+from document_storage import document_capacity_error
+from rate_limits import consume_rate_limit
 from models import Transaction, Supplier, TransactionSupplierLink, Document, ShipmentInfo, ActivityLog, SupplierQuote, AssociatedCost
 from io import BytesIO
 import base64
@@ -19,17 +25,12 @@ from schemas import (
 	SupplierQuoteCreate,
 	TransactionReferencesUpdate,
 )
+from workflow import shipment_locked
 from supplier_service import SupplierNameConflictError, create_supplier_record
 
 bp = Blueprint('transaction_extras', __name__, url_prefix='/api/transactions')
 
 MAX_DOCUMENT_BYTES = int(os.getenv("MAX_DOCUMENT_BYTES", str(8 * 1024 * 1024)))
-ALLOWED_DOCUMENT_CATEGORIES = {"client-po", "supplier-po", "invoice", "other"}
-ALLOWED_DOCUMENT_MIME_TYPES = {
-	"application/pdf": (b"%PDF-",),
-	"image/png": (b"\x89PNG\r\n\x1a\n",),
-	"image/jpeg": (b"\xff\xd8\xff",),
-}
 WORKFLOW_ORDER = (
 	"rfq-from-client",
 	"rfqs-to-suppliers",
@@ -48,6 +49,7 @@ WORKFLOW_ORDER = (
 	"loans-cleared",
 )
 SHIPMENT_STATUS = "shipment-clearance-delivery"
+PRE_SHIPMENT_STAGES = WORKFLOW_ORDER[:WORKFLOW_ORDER.index(SHIPMENT_STATUS)]
 
 
 def _validation_error(exc: ValidationError):
@@ -70,8 +72,8 @@ def _decode_document(content_b64: str, mime_type: str):
 		raise ValueError("invalid_document_encoding") from exc
 	if len(content) > MAX_DOCUMENT_BYTES:
 		raise ValueError("document_too_large")
-	signatures = ALLOWED_DOCUMENT_MIME_TYPES.get(mime_type)
-	if not signatures or not any(content.startswith(signature) for signature in signatures):
+	format_ = FORMATS.get(mime_type)
+	if not format_ or not format_.matches(content):
 		raise ValueError("document_type_mismatch")
 	return content
 
@@ -141,7 +143,7 @@ def add_transaction_supplier(trx_id: int):
 			return jsonify({"ok": True, "already_linked": True})
 		link = TransactionSupplierLink(transaction_id=trx_id, supplier_id=payload.supplier_id)
 		session.add(link)
-		session.add(ActivityLog(transaction_id=trx_id, action="supplier-linked", details=f"Linked supplier {sup.name}"))
+		record_transaction_event(session, trx_id, "supplier-linked", f"Linked supplier {sup.name}")
 		return jsonify({"ok": True}), 201
 
 
@@ -164,11 +166,7 @@ def create_and_link_transaction_supplier(trx_id: int):
 			return jsonify({"error": "supplier_exists"}), 409
 
 		session.add(TransactionSupplierLink(transaction_id=trx_id, supplier_id=supplier.id))
-		session.add(ActivityLog(
-			transaction_id=trx_id,
-			action="supplier-created-and-linked",
-			details=f"Created and linked supplier {supplier.name}",
-		))
+		record_transaction_event(session, trx_id, "supplier-created-and-linked", f"Created and linked supplier {supplier.name}")
 		return jsonify(SupplierOut.model_validate(supplier).model_dump(mode="json")), 201
 
 
@@ -183,18 +181,20 @@ def list_documents(trx_id: int):
 				Document.uploaded_by,
 				Document.uploaded_at,
 				Document.mime_type,
-				Document.size_bytes,
+				func.length(Document.content).label("size_bytes"),
 			)
 			.where(Document.transaction_id == trx_id)
 			.order_by(Document.uploaded_at.desc())
 		).all()
 		return jsonify({
+			"upload_policy": upload_policy(MAX_DOCUMENT_BYTES),
 			"items": [{
 				"id": d.id,
 				"category": d.category,
 				"name": d.name,
 				"uploaded_by": d.uploaded_by,
-				"uploaded_at": d.uploaded_at.isoformat(),
+				"uploaded_at": d.uploaded_at.isoformat() if d.uploaded_at else None,
+				"has_content": bool(d.size_bytes),
 				"mime_type": d.mime_type,
 				"size_bytes": d.size_bytes,
 			} for d in docs]
@@ -204,35 +204,55 @@ def list_documents(trx_id: int):
 @bp.post('/<int:trx_id>/documents')
 def create_document(trx_id: int):
 	payload = request.get_json() or {}
+	if not isinstance(payload, dict):
+		return jsonify({"error": "invalid_document_payload"}), 400
 	category = str(payload.get('category') or '').strip().lower()
 	name = secure_filename(str(payload.get('name') or '').strip())
 	mime_type = str(payload.get('mime_type') or '').strip().lower()
-	po_number = str(payload.get('po_number') or '').strip()
+	po_number = payload.get('po_number') if category in PO_CATEGORIES else None
+	po_number = po_number.strip() if isinstance(po_number, str) else ""
 	content_b64 = payload.get('content_base64')
+	if content_b64 is not None and not isinstance(content_b64, str):
+		return jsonify({"error": "invalid_document_encoding"}), 400
 	if not category or not name:
 		return jsonify({"error": "category and name required"}), 400
-	if category not in ALLOWED_DOCUMENT_CATEGORIES:
+	if category not in DOCUMENT_CATEGORIES:
 		return jsonify({"error": "invalid_document_category"}), 400
 	if len(name) > 255:
 		return jsonify({"error": "document_name_too_long"}), 400
-	if category in {"client-po", "supplier-po"} and not po_number:
+	if category in PO_CATEGORIES and not po_number:
 		return jsonify({"error": "po_number_required"}), 400
 	if len(po_number) > 160:
 		return jsonify({"error": "po_number_too_long"}), 400
-	if content_b64 and mime_type not in ALLOWED_DOCUMENT_MIME_TYPES:
+	if content_b64 == "":
+		return jsonify({"error": "invalid_document_encoding"}), 400
+	if content_b64 and not supports_document(category, name, mime_type):
 		return jsonify({"error": "unsupported_document_type"}), 415
+	current_user = getattr(g, "current_user", {}) or {}
+	decision = consume_rate_limit(
+		"document-upload",
+		str(current_user["id"]),
+		limit=int(os.getenv("MAX_DOCUMENT_UPLOADS_PER_WINDOW", "30")),
+		window_seconds=int(os.getenv("DOCUMENT_UPLOAD_WINDOW_SECONDS", "900")),
+	)
+	if not decision.allowed:
+		return jsonify({"error": "document_upload_rate_limited"}), 429, {"Retry-After": str(decision.retry_after)}
 	try:
 		binary = _decode_document(content_b64, mime_type) if content_b64 else None
 	except ValueError as exc:
 		error = str(exc)
 		status = 413 if error == "document_too_large" else 400
 		return jsonify({"error": error}), status
-	current_user = getattr(g, "current_user", {}) or {}
 	uploaded_by = current_user.get("name") or current_user.get("email")
 	with db_session() as session:
-		trx = session.get(Transaction, trx_id)
+		trx = session.execute(
+			select(Transaction).where(Transaction.id == trx_id).with_for_update()
+		).scalar_one_or_none()
 		if trx is None:
 			return jsonify({"error": "Not found"}), 404
+		capacity_error = document_capacity_error(session, trx_id, len(binary) if binary is not None else 0)
+		if capacity_error:
+			return jsonify({"error": capacity_error}), 409
 		if category == "client-po":
 			trx.client_po_number = po_number
 		elif category == "supplier-po":
@@ -248,11 +268,10 @@ def create_document(trx_id: int):
 		)
 		session.add(doc)
 		session.flush()
-		session.add(ActivityLog(
-			transaction_id=trx_id,
-			action="document-uploaded",
-			details=f"{category}: {name}; PO {po_number}" if po_number else f"{category}: {name}",
-		))
+		record_transaction_event(
+			session, trx_id, "document-uploaded",
+			f"{category}: {name}; PO {po_number}" if po_number else f"{category}: {name}",
+		)
 		return jsonify({"id": doc.id}), 201
 
 @bp.get('/<int:trx_id>/documents/<int:doc_id>/download')
@@ -263,9 +282,9 @@ def download_document(trx_id: int, doc_id: int):
 			return jsonify({"error": "Not found"}), 404
 		response = send_file(
 			BytesIO(doc.content),
-			mimetype=doc.mime_type or 'application/octet-stream',
+			mimetype=doc.mime_type if doc.mime_type in FORMATS else 'application/octet-stream',
 			as_attachment=True,
-			download_name=doc.name,
+			download_name=download_filename(doc.name, doc.mime_type, doc.id),
 		)
 		response.headers["Cache-Control"] = "private, no-store"
 		response.headers["Pragma"] = "no-cache"
@@ -281,7 +300,7 @@ def delete_document(trx_id: int, doc_id: int):
 		name = doc.name
 		category = doc.category
 		session.delete(doc)
-		session.add(ActivityLog(transaction_id=trx_id, action="document-deleted", details=f"{category}: {name}"))
+		record_transaction_event(session, trx_id, "document-deleted", f"{category}: {name}")
 		return ('', 204)
 
 
@@ -336,7 +355,7 @@ def create_supplier_quote(trx_id: int):
 		)
 		session.add(quote)
 		session.flush()
-		session.add(ActivityLog(transaction_id=trx_id, action="supplier-quote-added", details=f"{sup.name}: {payload.amount} {payload.currency}"))
+		record_transaction_event(session, trx_id, "supplier-quote-added", f"{sup.name}: {payload.amount} {payload.currency}")
 		return jsonify({"id": quote.id}), 201
 
 
@@ -373,7 +392,7 @@ def create_cost(trx_id: int):
 		)
 		session.add(cost)
 		session.flush()
-		session.add(ActivityLog(transaction_id=trx_id, action="cost-added", details=f"{payload.description}: {payload.amount}"))
+		record_transaction_event(session, trx_id, "cost-added", f"{payload.description}: {payload.amount}")
 		return jsonify({"id": cost.id}), 201
 
 
@@ -387,11 +406,13 @@ def update_cost(trx_id: int, cost_id: int):
 		c = session.get(AssociatedCost, cost_id)
 		if c is None or c.transaction_id != trx_id:
 			return jsonify({"error": "Not found"}), 404
-		for field, value in payload.model_dump(exclude_unset=True).items():
+		updates = payload.model_dump(exclude_unset=True)
+		for field, value in updates.items():
 			if value is None:
 				return jsonify({"error": f"{field}_cannot_be_null"}), 400
+		for field, value in updates.items():
 			setattr(c, field, value)
-		session.add(ActivityLog(transaction_id=trx_id, action="cost-updated", details=f"{c.description}"))
+		record_transaction_event(session, trx_id, "cost-updated", f"{c.description}")
 		return jsonify({"ok": True})
 
 
@@ -403,7 +424,7 @@ def delete_cost(trx_id: int, cost_id: int):
 			return jsonify({"error": "Not found"}), 404
 		desc = c.description
 		session.delete(c)
-		session.add(ActivityLog(transaction_id=trx_id, action="cost-deleted", details=desc))
+		record_transaction_event(session, trx_id, "cost-deleted", desc)
 		return ('', 204)
 
 @bp.patch('/<int:trx_id>/refs')
@@ -420,25 +441,40 @@ def update_refs(trx_id: int):
 		for field, value in updates.items():
 			setattr(trx, field, value)
 		session.add(trx)
-		session.add(ActivityLog(transaction_id=trx_id, action="refs-updated", details=", ".join(sorted(updates.keys()))))
+		record_transaction_event(session, trx_id, "refs-updated", ", ".join(sorted(updates.keys())))
 		return jsonify({"ok": True})
+
+
+def _current_shipment(session, trx_id: int) -> ShipmentInfo | None:
+	# Match the report's choice when a transaction has multiple historical rows.
+	return session.scalar(
+		select(ShipmentInfo)
+		.where(ShipmentInfo.transaction_id == trx_id)
+		.order_by(ShipmentInfo.id.desc())
+		.limit(1)
+	)
+
+
+def _shipment_payload(info: ShipmentInfo) -> dict:
+	return {
+		"lead_time_days": info.lead_time_days,
+		"tracking_number": info.tracking_number,
+		"shipped_date": info.shipped_date.isoformat() if info.shipped_date else None,
+		"eta_date": info.eta_date.isoformat() if info.eta_date else None,
+	}
 
 
 @bp.get('/<int:trx_id>/shipment')
 def get_shipment(trx_id: int):
 	with db_session() as session:
-		info = session.execute(select(ShipmentInfo).where(ShipmentInfo.transaction_id == trx_id)).scalars().first()
-		if not info:
-			return jsonify({}), 200
-		return jsonify({
-			"lead_time_days": info.lead_time_days,
-			"tracking_number": info.tracking_number,
-			"shipped_date": info.shipped_date.isoformat() if info.shipped_date else None,
-			"eta_date": info.eta_date.isoformat() if info.eta_date else None,
-		})
+		info = _current_shipment(session, trx_id)
+		return jsonify(_shipment_payload(info) if info else {})
 
 
+# Older tabs still use /shipment. Updated tabs require the validated, stage-preserving
+# write on /shipment/details so a rollback to an older server rejects their edits.
 @bp.put('/<int:trx_id>/shipment')
+@bp.put('/<int:trx_id>/shipment/details')
 def upsert_shipment(trx_id: int):
 	try:
 		payload = ShipmentUpdate(**(request.get_json(silent=True) or {}))
@@ -450,43 +486,58 @@ def upsert_shipment(trx_id: int):
 		).scalar_one_or_none()
 		if trx is None:
 			return jsonify({"error": "Not found"}), 404
-		if trx.status in {"cancelled", "on-hold"}:
+		stage = (trx.status or "").strip().lower()
+		if shipment_locked(stage):
 			return jsonify({"error": "shipment_confirmation_blocked_by_status"}), 409
-		info = session.execute(select(ShipmentInfo).where(ShipmentInfo.transaction_id == trx_id)).scalars().first()
-		if not info:
+		info = _current_shipment(session, trx_id)
+		updates = payload.model_dump(exclude_unset=True)
+		shipped_date = updates.get("shipped_date", info.shipped_date if info else None)
+		eta_date = updates.get("eta_date", info.eta_date if info else None)
+		if shipped_date and eta_date and eta_date < shipped_date:
+			return jsonify({"error": "eta_before_shipped_date"}), 400
+		is_new = info is None
+		if is_new:
 			info = ShipmentInfo(transaction_id=trx_id)
 			session.add(info)
-		for field, value in payload.model_dump(exclude_unset=True).items():
+		for field, value in updates.items():
 			setattr(info, field, value)
-		if info.shipped_date and info.eta_date and info.eta_date < info.shipped_date:
-			return jsonify({"error": "eta_before_shipped_date"}), 400
 
-		current_index = WORKFLOW_ORDER.index(trx.status) if trx.status in WORKFLOW_ORDER else -1
-		shipment_index = WORKFLOW_ORDER.index(SHIPMENT_STATUS)
-		if current_index < shipment_index and trx.status not in {"cancelled", "on-hold"}:
+		# Corrections must preserve a manually chosen stage. Imported free-text
+		# stages also stay intact until explicitly changed through the tracker.
+		if is_new and (not stage or stage in PRE_SHIPMENT_STAGES):
 			trx.status = SHIPMENT_STATUS
-		session.add(ActivityLog(
-			transaction_id=trx_id,
-			action="shipment-confirmed",
-			details=f"Tracking {info.tracking_number or 'not provided'}; status {trx.status or 'unchanged'}",
-		))
-		return jsonify({"ok": True, "status": trx.status})
+		record_transaction_event(
+			session, trx_id, "shipment-confirmed" if is_new else "shipment-updated",
+			f"Tracking {info.tracking_number or 'not provided'}; status {trx.status or 'unchanged'}",
+		)
+		return jsonify({"ok": True, "status": trx.status, "shipment": _shipment_payload(info)})
 
 
 @bp.get('/<int:trx_id>/activity')
 def list_activity(trx_id: int):
 	with db_session() as session:
-		items = session.execute(
+		# Notes must not push verified workflow events out of the bounded history.
+		events = session.execute(
 			select(ActivityLog)
-			.where(ActivityLog.transaction_id == trx_id)
-			.order_by(ActivityLog.created_at.desc())
+			.where(ActivityLog.transaction_id == trx_id, ActivityLog.source != "user_note")
+			.order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc())
 			.limit(200)
 		).scalars().all()
+		notes = session.execute(
+			select(ActivityLog)
+			.where(ActivityLog.transaction_id == trx_id, ActivityLog.source == "user_note")
+			.order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc())
+			.limit(50)
+		).scalars().all()
+		items = sorted([*events, *notes], key=lambda item: (item.created_at, item.id), reverse=True)
 		return jsonify({
 			"items": [{
 				"id": a.id,
 				"action": a.action,
 				"details": a.details,
+					"source": a.source,
+					"actor_employee_id": a.actor_employee_id,
+					"actor_name": a.actor_name,
 				"created_at": a.created_at.isoformat(),
 			} for a in items]
 		})
@@ -494,12 +545,16 @@ def list_activity(trx_id: int):
 
 @bp.post('/<int:trx_id>/activity')
 def add_activity(trx_id: int):
+	body = request.get_json(silent=True) or {}
+	# Old tabs posted this after a successful PATCH. Never trust or store that event.
+	if isinstance(body, dict) and set(body) == {"action", "details"} and body["action"] == "financials-updated":
+		return "", 204
 	try:
-		payload = ActivityCreate(**(request.get_json(silent=True) or {}))
+		payload = ActivityCreate(**body)
 	except ValidationError as exc:
 		return _validation_error(exc)
 	with db_session() as session:
 		if session.get(Transaction, trx_id) is None:
 			return jsonify({"error": "Not found"}), 404
-		session.add(ActivityLog(transaction_id=trx_id, action=payload.action, details=payload.details))
+		record_user_note(session, trx_id, payload.details)
 		return jsonify({"ok": True}), 201

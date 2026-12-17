@@ -38,6 +38,16 @@ QB_OAUTH_STATE_PURPOSE = "quickbooks_oauth"
 QB_OAUTH_STATE_TTL_SECONDS = 10 * 60
 
 
+@bp.before_request
+def require_quickbooks_enabled():
+	# Even the status endpoint can refresh a token.
+	if request.method != "OPTIONS" and os.getenv("QB_OPERATIONS_ENABLED", "").strip().lower() != "true":
+		return jsonify(
+			error="quickbooks_paused",
+			details="QuickBooks is temporarily paused. Saved prices and reports are still available.",
+		), 503
+
+
 def _utcnow() -> datetime:
 	return datetime.now(timezone.utc).replace(tzinfo=None)
 

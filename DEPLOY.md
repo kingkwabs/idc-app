@@ -133,11 +133,14 @@ CORS_ORIGINS=https://www.idcenergy.co,https://idcenergy.co
 SESSION_COOKIE_SECURE=true
 DB_SSLMODE=verify-full
 QB_REDIRECT_URI=https://idc-app.onrender.com/quickbooks/callback
+QB_OPERATIONS_ENABLED=false
 QB_ENVIRONMENT=production
 QB_SERVICE_ITEM_NAME=Services
 ```
 
-Confirm `QB_SERVICE_ITEM_NAME` matches the intended active QuickBooks `Service` item before deployment. Preserve the Fernet encryption key separately from the database backup.
+Keep `QB_OPERATIONS_ENABLED=false` on Render for this release. Only `true` enables the QuickBooks routes, including status, OAuth and invoice creation. Pausing preserves the existing connection data, prices and reports. After separate sandbox reconciliation and approval, set it to `true` and redeploy the API. To pause again, set it to `false` and redeploy.
+
+Confirm `QB_SERVICE_ITEM_NAME` matches the intended active QuickBooks `Service` item before enabling invoicing. Preserve the Fernet encryption key separately from the database backup.
 
 The full schema upgrade intentionally fails if it finds multiple legacy QuickBooks token rows. Reconcile those rows manually rather than allowing a deployment to guess which company credential should survive.
 

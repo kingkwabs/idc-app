@@ -24,6 +24,11 @@ from models import (
 from quickbooks_service import QuickBooksConfigurationError
 
 
+@pytest.fixture(autouse=True)
+def enable_mock_quickbooks(monkeypatch):
+	monkeypatch.setenv("QB_OPERATIONS_ENABLED", "true")
+
+
 def _register_quickbooks(app):
 	if "quickbooks" not in app.blueprints:
 		app.register_blueprint(routes_quickbooks.bp)
@@ -34,6 +39,34 @@ def _block_http(monkeypatch):
 		raise AssertionError("QuickBooks route tests must not make network requests")
 
 	monkeypatch.setattr(requests.sessions.Session, "request", fail)
+
+
+@pytest.mark.parametrize("setting", [None, "false", "invalid"])
+def test_pause_blocks_all_quickbooks_operations_without_side_effects(app, monkeypatch, setting):
+	if setting is None:
+		monkeypatch.delenv("QB_OPERATIONS_ENABLED")
+	else:
+		monkeypatch.setenv("QB_OPERATIONS_ENABLED", setting)
+	_register_quickbooks(app)
+	_block_http(monkeypatch)
+	client = app.test_client()
+	assert login(client).status_code == 200
+	service = MagicMock(side_effect=AssertionError("unexpected QuickBooks client"))
+	session = MagicMock(side_effect=AssertionError("unexpected QuickBooks session"))
+	monkeypatch.setattr(routes_quickbooks, "QuickBooksService", service)
+	monkeypatch.setattr(routes_quickbooks, "db_session", session)
+	for method, path in (
+		("GET", "status"), ("GET", "auth/connect"), ("GET", "callback?state=fixture"),
+		("POST", "disconnect"), ("POST", "transactions/1/invoice-preview"),
+		("POST", "transactions/1/create-invoice"),
+	):
+		response = client.open("/quickbooks/" + path, method=method, headers=csrf_headers(client))
+		assert response.status_code == 503
+		assert response.get_json()["error"] == "quickbooks_paused"
+	assert client.options("/quickbooks/status").status_code == 200
+	assert client.get("/api/transactions").status_code == 200
+	service.assert_not_called()
+	session.assert_not_called()
 
 
 def test_oauth_state_is_random_persisted_single_use_and_callback_is_empty_302(

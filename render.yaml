@@ -89,6 +89,8 @@ services:
         sync: false
       - key: QB_REDIRECT_URI
         value: https://idc-app.onrender.com/quickbooks/callback
+      - key: QB_OPERATIONS_ENABLED
+        value: "false"
       - key: QB_ENVIRONMENT
         value: production
       - key: QB_TOKEN_ENCRYPTION_KEY

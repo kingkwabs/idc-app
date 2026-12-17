@@ -1,5 +1,7 @@
 # QuickBooks v1 Readiness Checklist
 
+Leave `QB_OPERATIONS_ENABLED=false` in production until reconciliation and approval. Enable it only in the isolated sandbox for these checks.
+
 ## Intuit app
 
 - [ ] Accounting scope is enabled.
